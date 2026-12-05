@@ -37,84 +37,93 @@ function Remove-SelectedApps {
     $wingetRemovalFailures = @{}
     if (-not $script:WingetDeferredRemovals) { $script:WingetDeferredRemovals = @{} }
 
-    Foreach ($app in $appsList) {
-        if ($script:CancelRequested) { return $false }
+    try {
+        Foreach ($app in $appsList) {
+            if ($script:CancelRequested) { return $false }
 
-        $appIndex++
+            $appIndex++
 
-        if ($script:ApplySubStepCallback -and $appCount -gt 1) {
-            & $script:ApplySubStepCallback (Get-Translation -Key 'RemovingAppsSubStep' -FormatArgs @($appIndex, $appCount)) $appIndex $appCount
-        }
-
-        if ($script:WingetDeferredRemovals.ContainsKey($app)) {
-            Write-Host "Skipping $app because its uninstall is already scheduled."
-            continue
-        }
-
-        Write-Host "Removing $app"
-
-        if ((Get-AppRemovalMethod $app) -eq 'WinGet') {
-            $schedulingFailed = $false
-            $removalSucceeded = Remove-WinGetApp -app $app -SchedulingFailed ([ref]$schedulingFailed)
-            $wingetRemovedApps += $app
-            if ($schedulingFailed -or (($script:Params.ContainsKey('User') -or $script:Params.ContainsKey('Sysprep')) -and -not $removalSucceeded)) {
-                $wingetRemovalFailures[$app] = $true
+            if ($script:ApplySubStepCallback -and $appCount -gt 1) {
+                & $script:ApplySubStepCallback (Get-Translation -Key 'RemovingAppsSubStep' -FormatArgs @($appIndex, $appCount)) $appIndex $appCount
             }
-        }
-        else {
-            if (-not (Remove-AppxApp -app $app -targetUser $targetUser)) {
-                $script:AppRemovalFailures++
+
+            if ($script:WingetDeferredRemovals.ContainsKey($app)) {
+                Write-Host "Skipping $app because its uninstall is already scheduled."
+                continue
             }
-        }
-    }
 
-    if ($script:CancelRequested) {
-        return $false
-    }
+            Write-Host "Removing $app"
 
-    # Check whether any winget-removed apps are still present, and report errors for each one.
-    if ($wingetRemovedApps.Count -gt 0) {
-        $wingetRemovedApps = @($wingetRemovedApps | Where-Object { -not $script:WingetDeferredRemovals.ContainsKey($_) })
-    }
-
-    if ($wingetRemovedApps.Count -gt 0) {
-        $postRemovalList = if ($script:WingetInstalled) { Get-WingetInstalledApps -TimeOut 10 -NonBlocking } else { $null }
-        $edgeForceRemoveRequested = $false
-        $edgeForceRemoveSucceeded = $false
-
-        if ($null -eq $postRemovalList) {
-            $script:AppRemovalVerificationUnavailable = $true
-            foreach ($app in $wingetRemovedApps) {
-                $wingetRemovalFailures[$app] = $true
-            }
-        }
-        else {
-            foreach ($app in $wingetRemovedApps) {
-                if (-not (Test-AppInWingetList -appId $app -InstalledList $postRemovalList)) {
-                    continue
+            if ((Get-AppRemovalMethod $app) -eq 'WinGet') {
+                $schedulingFailed = $false
+                $removalSucceeded = Remove-WinGetApp -app $app -SchedulingFailed ([ref]$schedulingFailed)
+                $wingetRemovedApps += $app
+                if ($schedulingFailed -or (($script:Params.ContainsKey('User') -or $script:Params.ContainsKey('Sysprep')) -and -not $removalSucceeded)) {
+                    $wingetRemovalFailures[$app] = $true
                 }
+            }
+            else {
+                if (-not (Remove-AppxApp -app $app -targetUser $targetUser)) {
+                    $script:AppRemovalFailures++
+                }
+            }
+        }
 
-                if ($edgeIds -contains $app) {
-                    Write-Host "Unable to uninstall Microsoft Edge via WinGet" -ForegroundColor Red
-                    if (-not $edgeForceRemoveRequested) {
-                        $edgeForceRemoveRequested = $true
-                        $edgeForceRemoveSucceeded = Request-EdgeForceRemove
-                    }
-                    if ($edgeForceRemoveSucceeded) {
+        if ($script:CancelRequested) {
+            return $false
+        }
+
+        # Check whether any winget-removed apps are still present, and report errors for each one.
+        if ($wingetRemovedApps.Count -gt 0) {
+            $wingetRemovedApps = @($wingetRemovedApps | Where-Object { -not $script:WingetDeferredRemovals.ContainsKey($_) })
+        }
+
+        if ($wingetRemovedApps.Count -gt 0) {
+            $postRemovalList = if ($script:WingetInstalled) { Get-WingetInstalledApps -TimeOut 10 -NonBlocking } else { $null }
+            $edgeForceRemoveRequested = $false
+            $edgeForceRemoveSucceeded = $false
+
+            if ($null -eq $postRemovalList) {
+                $script:AppRemovalVerificationUnavailable = $true
+                foreach ($app in $wingetRemovedApps) {
+                    $wingetRemovalFailures[$app] = $true
+                }
+            }
+            else {
+                foreach ($app in $wingetRemovedApps) {
+                    if (-not (Test-AppInWingetList -appId $app -InstalledList $postRemovalList)) {
                         continue
                     }
+
+                    if ($edgeIds -contains $app) {
+                        Write-Host "Unable to uninstall Microsoft Edge via WinGet" -ForegroundColor Red
+                        if (-not $edgeForceRemoveRequested) {
+                            $edgeForceRemoveRequested = $true
+                            $edgeForceRemoveSucceeded = Request-EdgeForceRemove
+                        }
+                        if ($edgeForceRemoveSucceeded) {
+                            continue
+                        }
+                    }
+                    else {
+                        Write-Host "Unable to uninstall $app via WinGet" -ForegroundColor Red
+                    }
+                    $wingetRemovalFailures[$app] = $true
                 }
-                else {
-                    Write-Host "Unable to uninstall $app via WinGet" -ForegroundColor Red
-                }
-                $wingetRemovalFailures[$app] = $true
             }
         }
+
+        $script:AppRemovalFailures += $wingetRemovalFailures.Count
+
+        return ($script:AppRemovalFailures -eq $failuresBefore)
     }
-
-    $script:AppRemovalFailures += $wingetRemovalFailures.Count
-
-    return ($script:AppRemovalFailures -eq $failuresBefore)
+    finally {
+        # The installed-package list is cached for the session, and an app that was
+        # just removed is no longer installed. This runs for every exit path,
+        # including a cancellation that happens after some apps were removed, so the
+        # next apps-tab refresh enumerates again instead of listing the removed app.
+        Reset-InstalledAppxNameCache
+    }
 }
 
 <#
@@ -211,6 +220,10 @@ function Remove-WinGetApp {
             else { "user $($runOnceTarget.UserName)" }
         Write-Host "Adding RunOnce uninstall for $app for $targetDescription..."
         $scheduleSucceeded = Set-RunOnceWingetTask -appId $app -Target $runOnceTarget
+        if ($scheduleSucceeded) {
+            if (-not $script:WingetDeferredRemovals) { $script:WingetDeferredRemovals = @{} }
+            $script:WingetDeferredRemovals[$app] = $runOnceTarget.UserName
+        }
     }
 
     if ($null -ne $SchedulingFailed) { $SchedulingFailed.Value = -not $scheduleSucceeded }
@@ -549,10 +562,9 @@ function Get-RunOnceWingetTargetUserNames {
     which handles hive loading and HKEY_USERS\Default → SID remapping.
     Used instead of static .reg files to avoid file dependency for each WinGet app.
 
-    The winget command is Base64-encoded and invoked via powershell.exe -EncodedCommand
-    rather than interpolated directly into cmd.exe /c. This prevents shell metacharacters
-    (such as &, |, <, >, ^, ") in the app ID from being interpreted as command syntax,
-    even if future catalog updates introduce IDs containing those characters.
+    Invokes winget.exe directly with a quoted app ID, without a shell wrapper.
+    Escapes embedded quotes and trailing backslashes for native argument parsing,
+    and rejects commands exceeding RunOnce's 260-character limit.
 
     .PARAMETER appId
     The winget package ID to schedule for uninstall (e.g. 'XP9CXNGPPJ97XX').
@@ -584,18 +596,20 @@ function Set-RunOnceWingetTask {
 
     $taskName = "Uninstall_$safeAppId"
 
-    # Escape single quotes in appId, then wrap in single quotes so cmd/pwsh metacharacters
-    # like & | < > ^ " are treated as literals. Base64-encode the whole command so the
-    # RunOnce value contains only [A-Za-z0-9+/=] — safe in any shell parser.
-    $escapedAppId = $appId.Replace("'", "''")
-    $wingetCommand = "winget uninstall --accept-source-agreements --disable-interactivity --id '$escapedAppId'"
-    $encodedWingetCommand = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($wingetCommand))
+    # Preserve the ID as one native argument. No cmd.exe or PowerShell interprets its contents.
+    $escapedAppId = $appId -replace '(\\*)"', '$1$1\"'
+    $escapedAppId = $escapedAppId -replace '(\\+)$', '$1$1'
+    $wingetCommand = "winget.exe uninstall --accept-source-agreements --disable-interactivity --id `"$escapedAppId`""
+    if ($wingetCommand.Length -gt 260) {
+        Write-Error "Failed to schedule uninstall task for $($appId): the RunOnce command exceeds 260 characters."
+        return $false
+    }
 
     $operation = [PSCustomObject]@{
         KeyPath       = 'HKEY_USERS\Default\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce'
         ValueName     = $taskName
         ValueType     = 'String'
-        ValueData     = "powershell.exe -NoProfile -EncodedCommand $encodedWingetCommand"
+        ValueData     = $wingetCommand
         OperationType = 'SetValue'
     }
 

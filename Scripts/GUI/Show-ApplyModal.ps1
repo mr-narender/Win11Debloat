@@ -70,6 +70,7 @@ function Show-ApplyModal {
     $applyRebootList = $applyWindow.FindName('ApplyRebootList')
     $applyCloseBtn = $applyWindow.FindName('ApplyCloseBtn')
     $applyKofiBtn = $applyWindow.FindName('ApplyKofiBtn')
+    Set-SupportLinkIcon -Icon $applyWindow.FindName('ApplyKofiIcon')
     $applyCancelBtn = $applyWindow.FindName('ApplyCancelBtn')
     
     # Initialize in-progress state
@@ -185,9 +186,8 @@ function Show-ApplyModal {
                 }
             }
             if ($script:WingetDeferredRemovals -and $script:WingetDeferredRemovals.Count -gt 0) {
-                foreach ($appId in @($script:WingetDeferredRemovals.Keys | Sort-Object)) {
+                foreach ($appName in @(Get-DeferredAppRemovalLabels)) {
                     $tb = [System.Windows.Controls.TextBlock]::new()
-                    $appName = Get-Translation -Key $appId -Field 'FriendlyName' -Section 'Apps'
                     $label = Get-Translation -Key 'ApplyRebootRequiredWingetDeferred' -FormatArgs @($appName)
                     $tb.Text = "$([char]0x2022) $label"
                     $tb.FontSize = 12
@@ -243,7 +243,7 @@ function Show-ApplyModal {
         if ($script:ApplyModalInErrorState) {
             Start-Process "https://github.com/Raphire/Win11Debloat/issues/new"
         } else {
-            Start-Process "https://ko-fi.com/raphire"
+            Start-Process (Get-SupportLinkUrl)
         }
     })
 
