@@ -67,7 +67,7 @@ param (
     [switch]$DisableStartWebView2,
     [switch]$DisableCopilot,
     [switch]$DisableRecall,
-    [switch]$DisableClickToDo,
+    [switch]$DisableClickToDo, # Deprecated: now part of DisableRecall
     [switch]$DisableAISvcAutoStart,
     [switch]$DisablePaintAI,
     [switch]$DisableNotepadAI,
@@ -211,14 +211,14 @@ $script:LoadAppsDetailsScriptPath = Join-Path (Join-Path $scriptsPath 'FileIO') 
 $script:TestAppInWingetListScriptPath = Join-Path (Join-Path $scriptsPath 'AppRemoval') 'Test-AppInWingetList.ps1'
 $script:ImportLanguageFileScriptPath = Join-Path (Join-Path $scriptsPath 'FileIO') 'Import-LanguageFile.ps1'
 
-$script:ControlParams = 'WhatIf', 'Confirm', 'Verbose', 'Debug', 'LogPath', 'Language', 'Silent', 'Sysprep', 'User', 'SkipExplorerRestart', 'SkipRegistryBackup', 'RunDefaults', 'RunDefaultsLite', 'RunSavedSettings', 'Config', 'CLI', 'AppRemovalTarget'
+# Explicitly passed common parameters such as -ErrorAction also end up in $PSBoundParameters, but they are not features
+$script:ControlParams = @([System.Management.Automation.PSCmdlet]::CommonParameters) + 'WhatIf', 'Confirm', 'LogPath', 'Language', 'Silent', 'Sysprep', 'User', 'SkipExplorerRestart', 'SkipRegistryBackup', 'RunDefaults', 'RunDefaultsLite', 'RunSavedSettings', 'Config', 'CLI', 'AppRemovalTarget'
 
 # Script-level variables for GUI elements
 $script:GuiWindow = $null
 $script:CancelRequested = $false
 $script:ApplyProgressCallback = $null
 $script:ApplySubStepCallback = $null
-$script:RegistryImportFailures = 0
 $script:AppRemovalFailures = 0
 $script:AppRemovalVerificationUnavailable = $false
 
@@ -484,6 +484,12 @@ $script:Lang = Import-LanguageFile -LanguageCode 'en-US'
 $script:Params = $PSBoundParameters
 $script:UndoParams = @{}
 
+# DisableClickToDo is deprecated, Click to Do is now disabled as part of DisableRecall
+if ($script:Params.ContainsKey('DisableClickToDo')) {
+    Write-Warning "-DisableClickToDo is no longer supported and will be ignored. Use -DisableRecall to disable Click to Do."
+    $null = $script:Params.Remove('DisableClickToDo')
+}
+
 # Add default Apps parameter when RemoveApps is requested and Apps was not explicitly provided
 if ((-not $script:Params.ContainsKey("Apps")) -and $script:Params.ContainsKey("RemoveApps")) {
     $script:Params.Add('Apps', 'Default')
@@ -578,7 +584,7 @@ if ((-not $script:Params.Count) -or $RunDefaults -or $RunDefaultsLite -or $RunSa
             try {
                 # Explicit -Language takes precedence over saved UI preferences and the system culture.
                 Initialize-UiPreferences -Language $Language
-                $result = Show-MainWindow
+                $null = Show-MainWindow
             
                 try {
                     Stop-Transcript
