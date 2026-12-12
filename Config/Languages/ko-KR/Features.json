@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "로그인한 상태에서 업데이트 후 자동 다시 시작 방지",
-      "ToolTip": "사용자가 로그인한 상태에서는 업데이트 후 PC가 자동으로 다시 시작되지 않도록 합니다.",
+      "ToolTip": "사용자가 로그인한 상태에서는 업데이트 후 Windows가 자동으로 다시 시작되지 않도록 합니다. 단, 업데이트 기한이 되면 Windows가 자동으로 다시 시작될 수 있습니다.",
       "ApplyText": "로그인한 상태에서 업데이트 후 자동 다시 시작 방지 설정 중",
       "UndoLabel": "로그인한 상태에서 업데이트 후 자동 다시 시작 허용",
       "ApplyUndoText": "로그인한 상태에서 업데이트 후 자동 다시 시작 허용 설정 중"
@@ -598,6 +598,13 @@
       "ApplyText": "Brave 브라우저의 Brave AI, 암호화폐, 뉴스, 리워드, Talk 및 VPN 사용 안 함 설정 중",
       "UndoLabel": "Brave 브라우저 기능(AI, 암호화폐 등) 사용",
       "ApplyUndoText": "Brave 브라우저의 Brave AI, 암호화폐, 뉴스, 리워드, Talk 및 VPN 사용 설정 중"
+    },
+    "DisableLockScreen": {
+      "Label": "잠금 화면 사용 안 함",
+      "ToolTip": "PC를 시작하거나 절전 모드에서 깨우거나 잠글 때 잠금 화면을 건너뛰고 바로 로그인 화면으로 이동합니다. 이 기능은 정책을 사용하므로 일부 설정을 변경할 수 없게 됩니다.",
+      "ApplyText": "잠금 화면 사용 안 함 설정 중",
+      "UndoLabel": "잠금 화면 사용",
+      "ApplyUndoText": "잠금 화면 사용 설정 중"
     },
     "EnableWindowsSandbox": {
       "Label": "Windows 샌드박스 사용",

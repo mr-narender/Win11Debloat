@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "Impedir los reinicios automáticos después de las actualizaciones mientras haya una sesión iniciada",
-      "ToolTip": "Impedirá que el equipo se reinicie automáticamente después de las actualizaciones mientras haya algún usuario con la sesión iniciada.",
+      "ToolTip": "Impide que Windows se reinicie automáticamente después de las actualizaciones mientras haya algún usuario con la sesión iniciada. Windows aún puede reiniciarse automáticamente si vence el plazo de una actualización.",
       "ApplyText": "Impidiendo los reinicios automáticos después de las actualizaciones mientras haya una sesión iniciada",
       "UndoLabel": "Permitir los reinicios automáticos después de las actualizaciones mientras haya una sesión iniciada",
       "ApplyUndoText": "Permitiendo los reinicios automáticos después de las actualizaciones mientras haya una sesión iniciada"
@@ -598,6 +598,13 @@
       "ApplyText": "Deshabilitando IA, criptomonedas, Noticias, Rewards, Talk y VPN de Brave en el navegador Brave",
       "UndoLabel": "Habilitar las funciones del navegador Brave (IA, criptomonedas, etc.)",
       "ApplyUndoText": "Habilitando IA, criptomonedas, Noticias, Rewards, Talk y VPN de Brave en el navegador Brave"
+    },
+    "DisableLockScreen": {
+      "Label": "Deshabilitar la pantalla de bloqueo",
+      "ToolTip": "Omite la pantalla de bloqueo y ve directamente a la pantalla de inicio de sesión al iniciar, reactivar o bloquear el equipo. Esta función usa directivas, que bloquearán determinados ajustes.",
+      "ApplyText": "Deshabilitando la pantalla de bloqueo",
+      "UndoLabel": "Habilitar la pantalla de bloqueo",
+      "ApplyUndoText": "Habilitando la pantalla de bloqueo"
     },
     "EnableWindowsSandbox": {
       "Label": "Habilitar Windows Sandbox",

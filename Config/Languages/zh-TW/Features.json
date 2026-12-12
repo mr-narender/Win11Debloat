@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "防止在有人登入時於更新後自動重新啟動",
-      "ToolTip": "這會防止您的 PC 在有任何使用者登入時，於更新後自動重新啟動。",
+      "ToolTip": "有使用者登入時，防止 Windows 在更新後自動重新啟動。到了更新期限，Windows 仍可能自動重新啟動。",
       "ApplyText": "正在防止登入期間更新後自動重新啟動",
       "UndoLabel": "允許登入期間更新後自動重新啟動",
       "ApplyUndoText": "正在允許登入期間更新後自動重新啟動"
@@ -598,6 +598,13 @@
       "ApplyText": "正在停用 Brave 瀏覽器中的 AI、加密貨幣、新聞、獎勵、Talk 和 VPN",
       "UndoLabel": "啟用 Brave 瀏覽器功能 (AI、加密貨幣等)",
       "ApplyUndoText": "正在啟用 Brave 瀏覽器中的 AI、加密貨幣、新聞、獎勵、Talk 和 VPN"
+    },
+    "DisableLockScreen": {
+      "Label": "停用鎖定畫面",
+      "ToolTip": "啟動、喚醒或鎖定電腦時略過鎖定畫面，直接進入登入畫面。此功能會透過原則鎖定某些設定。",
+      "ApplyText": "正在停用鎖定畫面",
+      "UndoLabel": "啟用鎖定畫面",
+      "ApplyUndoText": "正在啟用鎖定畫面"
     },
     "EnableWindowsSandbox": {
       "Label": "啟用 Windows 沙箱",

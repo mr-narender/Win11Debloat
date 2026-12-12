@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "Ngăn tự động khởi động lại sau khi cập nhật khi đang đăng nhập",
-      "ToolTip": "Ngăn máy tính tự động khởi động lại sau khi cập nhật trong khi có bất kỳ người dùng nào đang đăng nhập.",
+      "ToolTip": "Ngăn Windows tự động khởi động lại sau khi cập nhật nếu có người dùng đang đăng nhập. Windows vẫn có thể tự động khởi động lại khi đến hạn cập nhật.",
       "ApplyText": "Đang ngăn tự động khởi động lại sau khi cập nhật khi đang đăng nhập",
       "UndoLabel": "Cho phép tự động khởi động lại sau khi cập nhật khi đang đăng nhập",
       "ApplyUndoText": "Đang cho phép tự động khởi động lại sau khi cập nhật khi đang đăng nhập"
@@ -598,6 +598,13 @@
       "ApplyText": "Đang tắt Brave AI, Crypto, News, Rewards, Talk và VPN trong trình duyệt Brave",
       "UndoLabel": "Bật các tính năng của trình duyệt Brave (AI, Crypto, v.v.)",
       "ApplyUndoText": "Đang bật Brave AI, Crypto, News, Rewards, Talk và VPN trong trình duyệt Brave"
+    },
+    "DisableLockScreen": {
+      "Label": "Tắt màn hình khóa",
+      "ToolTip": "Bỏ qua màn hình khóa và chuyển thẳng đến màn hình đăng nhập khi bạn khởi động, đánh thức hoặc khóa PC. Tính năng này sử dụng chính sách, nên một số cài đặt sẽ bị khóa.",
+      "ApplyText": "Đang tắt màn hình khóa",
+      "UndoLabel": "Bật màn hình khóa",
+      "ApplyUndoText": "Đang bật màn hình khóa"
     },
     "EnableWindowsSandbox": {
       "Label": "Bật Windows Sandbox",

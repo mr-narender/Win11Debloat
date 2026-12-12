@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "サインイン中の更新後の自動再起動を防止する",
-      "ToolTip": "いずれかのユーザーがサインインしている間、更新プログラム適用後に PC が自動的に再起動するのを防ぎます。",
+      "ToolTip": "ユーザーがサインインしている間、更新プログラムの適用後に Windows が自動的に再起動するのを防ぎます。ただし、更新プログラムの適用期限に達すると、Windows が自動的に再起動する場合があります。",
       "ApplyText": "サインイン中の更新後の自動再起動を防止しています",
       "UndoLabel": "サインイン中の更新後の自動再起動を許可する",
       "ApplyUndoText": "サインイン中の更新後の自動再起動を許可しています"
@@ -598,6 +598,13 @@
       "ApplyText": "Brave ブラウザーの Brave AI、Crypto、News、Rewards、Talk、VPN を無効にしています",
       "UndoLabel": "Brave ブラウザーの機能 (AI、暗号資産など) を有効にする",
       "ApplyUndoText": "Brave ブラウザーの Brave AI、Crypto、News、Rewards、Talk、VPN を有効にしています"
+    },
+    "DisableLockScreen": {
+      "Label": "ロック画面を無効にする",
+      "ToolTip": "PC の起動時、スリープ解除時、ロック時にロック画面をスキップし、サインイン画面を直接表示します。この機能はポリシーを使用するため、一部の設定がロックされます。",
+      "ApplyText": "ロック画面を無効にしています",
+      "UndoLabel": "ロック画面を有効にする",
+      "ApplyUndoText": "ロック画面を有効にしています"
     },
     "EnableWindowsSandbox": {
       "Label": "Windows サンドボックスを有効にする",

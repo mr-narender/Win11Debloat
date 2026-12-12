@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "Prevent automatic restarts after updates while signed in",
-      "ToolTip": "This will prevent your PC from automatically restarting after updates while any user is signed in.",
+      "ToolTip": "Prevents Windows from automatically restarting after updates while a user is signed in. Windows may still restart automatically if an update deadline is reached.",
       "ApplyText": "Preventing automatic restarts after updates while signed in",
       "UndoLabel": "Allow automatic restarts after updates while signed in",
       "ApplyUndoText": "Allowing automatic restarts after updates while signed in"
@@ -598,6 +598,13 @@
       "ApplyText": "Disabling Brave AI, Crypto, News, Rewards, Talk and VPN in Brave browser",
       "UndoLabel": "Enable Brave browser features (AI, Crypto, etc.)",
       "ApplyUndoText": "Enabling Brave AI, Crypto, News, Rewards, Talk and VPN in Brave browser"
+    },
+    "DisableLockScreen": {
+      "Label": "Disable the lock screen",
+      "ToolTip": "Skip the lock screen and go straight to the sign-in screen when you start, wake or lock your PC. This feature uses policies, which will lock down certain settings.",
+      "ApplyText": "Disabling the lock screen",
+      "UndoLabel": "Enable the lock screen",
+      "ApplyUndoText": "Enabling the lock screen"
     },
     "EnableWindowsSandbox": {
       "Label": "Enable Windows Sandbox",

@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "Oturum açıkken güncelleştirme sonrası otomatik yeniden başlatmayı engelle",
-      "ToolTip": "Herhangi bir kullanıcı oturum açmışken bilgisayarın güncelleştirme sonrası kendiliğinden yeniden başlamasını engeller.",
+      "ToolTip": "Bir kullanıcı oturum açmışken Windows’un güncelleştirmelerden sonra otomatik olarak yeniden başlatılmasını engeller. Bir güncelleştirme için belirlenen süre dolduğunda Windows yine de otomatik olarak yeniden başlatılabilir.",
       "ApplyText": "Oturum açıkken güncelleştirme sonrası otomatik yeniden başlatma engelleniyor",
       "UndoLabel": "Oturum açıkken güncelleştirme sonrası otomatik yeniden başlatmaya izin ver",
       "ApplyUndoText": "Oturum açıkken güncelleştirme sonrası otomatik yeniden başlatmaya izin veriliyor"
@@ -598,6 +598,13 @@
       "ApplyText": "Brave tarayıcısında yapay zeka, kripto, Haberler, Ödüller, Talk ve VPN kapatılıyor",
       "UndoLabel": "Brave tarayıcı özelliklerini aç (yapay zeka, kripto vb.)",
       "ApplyUndoText": "Brave tarayıcısında yapay zeka, kripto, Haberler, Ödüller, Talk ve VPN açılıyor"
+    },
+    "DisableLockScreen": {
+      "Label": "Kilit ekranını devre dışı bırak",
+      "ToolTip": "Bilgisayarınızı başlattığınızda, uyku modundan çıkardığınızda veya kilitlediğinizde kilit ekranını atlayın ve doğrudan oturum açma ekranına geçin. Bu ayar ilke aracılığıyla uygulanır ve bazı seçenekleri kilitler.",
+      "ApplyText": "Kilit ekranı devre dışı bırakılıyor",
+      "UndoLabel": "Kilit ekranını etkinleştir",
+      "ApplyUndoText": "Kilit ekranı etkinleştiriliyor"
     },
     "EnableWindowsSandbox": {
       "Label": "Windows Korumalı Alanı'nı etkinleştir",

@@ -513,7 +513,7 @@
     },
     "PreventUpdateAutoReboot": {
       "Label": "Automatische herstarts na updates voorkomen zolang een gebruiker is aangemeld",
-      "ToolTip": "Voorkomt dat je pc na updates automatisch opnieuw start zolang er een gebruiker is aangemeld.",
+      "ToolTip": "Voorkomt dat Windows na updates automatisch opnieuw opstart zolang er een gebruiker is aangemeld. Windows kan alsnog automatisch opnieuw opstarten als de deadline voor een update is bereikt.",
       "ApplyText": "Automatische herstarts na updates voorkomen zolang een gebruiker is aangemeld",
       "UndoLabel": "Automatische herstarts na updates toestaan zolang een gebruiker is aangemeld",
       "ApplyUndoText": "Automatische herstarts na updates toestaan zolang een gebruiker is aangemeld"
@@ -598,6 +598,13 @@
       "ApplyText": "AI, cryptowallet, News, Rewards, Talk en VPN in Brave uitschakelen",
       "UndoLabel": "Extra functies in Brave inschakelen (AI, crypto enz.)",
       "ApplyUndoText": "AI, cryptowallet, News, Rewards, Talk en VPN in Brave inschakelen"
+    },
+    "DisableLockScreen": {
+      "Label": "Vergrendelscherm uitschakelen",
+      "ToolTip": "Sla het vergrendelscherm over en ga direct naar het aanmeldscherm wanneer je de pc opstart, uit slaapstand haalt of vergrendelt. Dit gebeurt via beleidsinstellingen, waardoor je bepaalde instellingen niet meer zelf kunt wijzigen.",
+      "ApplyText": "Vergrendelscherm uitschakelen",
+      "UndoLabel": "Vergrendelscherm inschakelen",
+      "ApplyUndoText": "Vergrendelscherm inschakelen"
     },
     "EnableWindowsSandbox": {
       "Label": "Windows Sandbox inschakelen",
