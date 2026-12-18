@@ -126,7 +126,7 @@ Describe 'Get-PluralCategory' {
     }
 
     It 'returns other for <LanguageCode> with a count of <Count>' -ForEach @(
-        foreach ($languageCode in @('ja-JP', 'zh-CN')) {
+        foreach ($languageCode in @('ja-JP', 'zh-CN', 'vi-VN')) {
             foreach ($count in @(0, 1, 2, 5, 100)) {
                 @{ LanguageCode = $languageCode; Count = $count }
             }
@@ -178,6 +178,16 @@ Describe 'Get-PluralCategory' {
         @{ Count = 122; Expected = 'few' }
     ) {
         Get-PluralCategory -LanguageCode 'ru-RU' -Count $Count | Should -Be $Expected
+    }
+
+    It 'returns <Expected> for a Hungarian count of <Count>' -ForEach @(
+        @{ Count = 0; Expected = 'other' }
+        @{ Count = 1; Expected = 'one' }
+        @{ Count = 2; Expected = 'other' }
+        @{ Count = 5; Expected = 'other' }
+        @{ Count = 100; Expected = 'other' }
+    ) {
+        Get-PluralCategory -LanguageCode 'hu-HU' -Count $Count | Should -Be $Expected
     }
 
     It 'returns other for a Korean count of <Count>' -ForEach @(
@@ -327,6 +337,21 @@ Describe 'ConvertTo-LocalizedXaml' {
         $xaml = '<a Text="%LANG:TitleBarOptions%"/><b Text="%LANG:TitleBarClose%"/>'
 
         ConvertTo-LocalizedXaml -Xaml $xaml -Lang $script:EnLang | Should -Be '<a Text="Options"/><b Text="Close"/>'
+    }
+
+    It 'preserves translated paragraphs through XML attribute parsing with <LineEnding> line breaks' -ForEach @(
+        @{ LineEnding = 'LF'; Separator = "`n" }
+        @{ LineEnding = 'CRLF'; Separator = "`r`n" }
+    ) {
+        $text = "First & second.${Separator}${Separator}Support Ukraine."
+        $lang = [PSCustomObject]@{ Chrome = [PSCustomObject]@{ Message = $text } }
+        $xaml = ConvertTo-LocalizedXaml -Xaml '<TextBlock Text="%LANG:Message%"/>' -Lang $lang
+        $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xaml))
+        try {
+            [void]$reader.Read()
+            $reader.GetAttribute('Text') | Should -BeExactly $text
+        }
+        finally { $reader.Close() }
     }
 
     It 'throws when a marker key does not exist in any language' {

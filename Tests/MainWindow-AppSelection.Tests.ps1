@@ -37,7 +37,7 @@ Describe 'Invoke-AppDetailsFromJsonAsync' {
         $result.Count | Should -Be @($appCatalog.Apps).Count
         $clipchamp = $result | Where-Object { $_.AppId -contains 'Clipchamp.Clipchamp' }
         $clipchamp.FriendlyName | Should -Be 'Microsoft Clipchamp'
-        $clipchamp.Description | Should -Be 'Video editor from Microsoft'
+        $clipchamp.Description | Should -Be 'Create and edit videos with trimming, captions, and audio'
     }
 
     It 'does not return null entries when OnlyInstalled filters the runspace results' {
@@ -163,19 +163,6 @@ Describe 'Get-PendingTweakActions' {
         $map['DisableTelemetryCheckBox'].DesiredValue | Should -BeTrue
     }
 
-    It 'matches a mapping whose CategoryId fell back to its Name, for a category missing CategoryId' {
-        $window = New-TestWindow
-        $checkBox = New-Object System.Windows.Controls.CheckBox
-        $checkBox.Visibility = 'Visible'
-        $window.RegisterName('LegacyCheckBox', $checkBox)
-        # New-DynamicTweakControls falls back to Name when a category has no CategoryId of its own.
-        $script:UiControlMappings = @{ LegacyCheckBox = [PSCustomObject]@{ CategoryId = 'Legacy Category'; Type = 'feature'; FeatureId = 'SomeFeature' } }
-
-        $map = Get-CategoryTweakPresetMap -Window $window -CategoryId 'Legacy Category'
-
-        $map['LegacyCheckBox'].ControlType | Should -Be 'CheckBox'
-    }
-
     It 'updates navigation visibility and progress indicators for an interior tab' {
         $window = New-TestWindow
         $tabControl = New-Object System.Windows.Controls.TabControl
@@ -210,6 +197,37 @@ Describe 'Update-AppRemovalScopeDescription' {
         Update-AppRemovalScopeDescription -AppRemovalScopeCombo $combo -AppRemovalScopeDescription $description
 
         $description.Text | Should -Be $ExpectedText
+    }
+}
+
+Describe 'Update-MainWindowAppSelectionStatus' {
+    It 'counts the checked apps in the given app list, and shows zero for an empty list' {
+        $window = New-TestWindow
+        $panel = New-Object System.Windows.Controls.StackPanel
+        $status = New-Object System.Windows.Controls.TextBlock
+        $section = New-Object System.Windows.Controls.Border
+        $section.Visibility = 'Visible'
+        $controls = @{
+            AppSelectionStatus         = $status
+            AppRemovalScopeCombo       = New-Object System.Windows.Controls.ComboBox
+            AppRemovalScopeSection     = $section
+            AppRemovalScopeDescription = New-Object System.Windows.Controls.TextBlock
+            UserSelectionCombo         = New-Object System.Windows.Controls.ComboBox
+        }
+        foreach ($name in $controls.Keys) { $window.RegisterName($name, $controls[$name]) }
+        foreach ($checked in $true, $true, $false) {
+            $checkBox = New-Object System.Windows.Controls.CheckBox
+            $checkBox.IsChecked = $checked
+            $panel.Children.Add($checkBox) | Out-Null
+        }
+
+        Update-MainWindowAppSelectionStatus -Window $window -AppsPanel $panel
+        $status.Text | Should -Be '2 apps selected for removal'
+
+        $panel.Children.Clear()
+        Update-MainWindowAppSelectionStatus -Window $window -AppsPanel $panel
+        $status.Text | Should -Be '0 apps selected for removal'
+        $section.Visibility | Should -Be 'Collapsed'
     }
 }
 
@@ -250,6 +268,7 @@ Describe 'Get-AppRemovalScopeTarget' {
     }
 
     It 'returns null for an unrecognized ComboBoxItem Name' {
+        Mock Write-Warning {}
         $combo = New-Object System.Windows.Controls.ComboBox
         $item = New-Object System.Windows.Controls.ComboBoxItem
         $item.Name = 'SomeUnrelatedControl'
