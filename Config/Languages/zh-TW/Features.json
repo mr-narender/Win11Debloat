@@ -251,6 +251,14 @@
       "UndoLabel": "啟用相黏鍵鍵盤快速鍵 (連按 5 次 Shift)",
       "ApplyUndoText": "正在啟用相黏鍵鍵盤快速鍵"
     },
+    "EnableNumLock": {
+      "Label": "啟動時開啟 Num Lock",
+      "ApplyText": "正在設定啟動時開啟 Num Lock"
+    },
+    "DisableNumLock": {
+      "Label": "啟動時關閉 Num Lock",
+      "ApplyText": "正在設定啟動時關閉 Num Lock"
+    },
     "DisableWindowSnapping": {
       "Label": "停用視窗貼齊",
       "ToolTip": "這會關閉將視窗貼齊至螢幕側邊或角落的功能。",
@@ -342,6 +350,13 @@
       "ApplyText": "正在停用儲存空間感知器自動清理磁碟",
       "UndoLabel": "啟用儲存空間感知器自動清理磁碟",
       "ApplyUndoText": "正在啟用儲存空間感知器自動清理磁碟"
+    },
+    "DisableEdgeStartup": {
+      "Label": "防止 Microsoft Edge 隨 Windows 在背景啟動",
+      "ToolTip": "為所有使用者停用啟動加速和背景模式。登入時不會預先載入 Edge，關閉瀏覽器後，應用程式和擴充功能也會停止執行。此功能會透過原則鎖定某些設定。",
+      "ApplyText": "正在停用 Microsoft Edge 啟動加速和背景模式",
+      "UndoLabel": "允許 Microsoft Edge 隨 Windows 在背景啟動",
+      "ApplyUndoText": "正在移除 Microsoft Edge 啟動加速和背景模式原則"
     },
     "DisableStartupDelay": {
       "Label": "取消啟動應用程式執行前的等待時間",
@@ -592,6 +607,13 @@
       "UndoLabel": "顯示操作功能表中的「共用」選項",
       "ApplyUndoText": "正在顯示操作功能表中的「共用」"
     },
+    "DisableExplorerPreloading": {
+      "Label": "停用檔案總管預先載入功能",
+      "ToolTip": "Windows 會預先載入檔案總管以加快開啟速度，因此即使關閉所有檔案總管視窗，仍會占用部分記憶體。停用預先載入功能可能會減少記憶體用量，但檔案總管的開啟速度可能會變慢。",
+      "ApplyText": "正在停用檔案總管預先載入功能",
+      "UndoLabel": "啟用檔案總管預先載入功能",
+      "ApplyUndoText": "正在啟用檔案總管預先載入功能"
+    },
     "DisableBraveBloat": {
       "Label": "停用 Brave 瀏覽器中的內建多餘元件 (AI、加密貨幣等)",
       "ToolTip": "這會停用 Brave 內建的 AI 功能、加密貨幣錢包、新聞、獎勵、Talk 和 VPN。此功能會透過原則鎖定某些設定。",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "啟動時的 Num Lock",
+      "ToolTip": "設定所選使用者設定檔及所有使用者登入畫面的 Num Lock 狀態。其他鎖定鍵的狀態保持不變。",
+      "Values": {
+        "EnableNumLock": "開啟",
+        "DisableNumLock": "關閉"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "桌面上的 Windows 焦點",
       "ToolTip": "此設定控制 Windows 焦點桌面背景選項。您可以保留輪替桌布並選擇是否顯示「深入了解此圖片」捷徑，或完全停用 Windows 焦點。",

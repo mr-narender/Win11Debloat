@@ -251,6 +251,14 @@
       "UndoLabel": "고정 키 바로 가기(Shift 5회) 사용",
       "ApplyUndoText": "고정 키 바로 가기 사용 설정 중"
     },
+    "EnableNumLock": {
+      "Label": "시작 시 Num Lock 켜기",
+      "ApplyText": "시작 시 Num Lock을 켜도록 설정하는 중"
+    },
+    "DisableNumLock": {
+      "Label": "시작 시 Num Lock 끄기",
+      "ApplyText": "시작 시 Num Lock을 끄도록 설정하는 중"
+    },
     "DisableWindowSnapping": {
       "Label": "창 스냅 사용 안 함",
       "ToolTip": "창을 화면 측면이나 모서리에 스냅하는 기능을 끕니다.",
@@ -342,6 +350,13 @@
       "ApplyText": "저장 공간 센스 자동 디스크 정리 사용 안 함 설정 중",
       "UndoLabel": "저장 공간 센스 자동 디스크 정리 사용",
       "ApplyUndoText": "저장 공간 센스 자동 디스크 정리 사용 설정 중"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Windows 시작 시 Microsoft Edge 백그라운드 자동 실행 방지",
+      "ToolTip": "모든 사용자의 시작 부스트와 백그라운드 모드를 끕니다. 로그인할 때 Edge를 미리 로드하지 않으며 브라우저를 닫으면 앱과 확장 프로그램도 중지됩니다. 이 기능은 정책을 사용하므로 일부 설정을 변경할 수 없게 됩니다.",
+      "ApplyText": "Microsoft Edge 시작 부스트 및 백그라운드 모드 끄는 중",
+      "UndoLabel": "Windows 시작 시 Microsoft Edge 백그라운드 자동 실행 허용",
+      "ApplyUndoText": "Microsoft Edge 시작 부스트 및 백그라운드 모드 정책 제거 중"
     },
     "DisableStartupDelay": {
       "Label": "시작 앱의 지연 실행 사용 안 함",
@@ -592,6 +607,13 @@
       "UndoLabel": "상황에 맞는 메뉴에서 '공유' 옵션 표시",
       "ApplyUndoText": "상황에 맞는 메뉴에서 '공유'를 표시하는 중"
     },
+    "DisableExplorerPreloading": {
+      "Label": "파일 탐색기 미리 로드 비활성화",
+      "ToolTip": "Windows는 파일 탐색기를 더 빨리 열 수 있도록 미리 로드합니다. 이 때문에 파일 탐색기 창을 모두 닫아도 메모리가 사용됩니다. 미리 로드를 끄면 메모리 사용량이 줄어들 수 있지만 파일 탐색기가 더 느리게 열릴 수 있습니다.",
+      "ApplyText": "파일 탐색기 미리 로드를 비활성화하는 중",
+      "UndoLabel": "파일 탐색기 미리 로드 활성화",
+      "ApplyUndoText": "파일 탐색기 미리 로드를 활성화하는 중"
+    },
     "DisableBraveBloat": {
       "Label": "Brave 브라우저의 불필요한 기능(AI, 암호화폐 등) 사용 안 함",
       "ToolTip": "Brave에 기본 제공되는 AI 기능, 암호화폐 지갑, 뉴스, 리워드, Talk 및 VPN을 사용하지 않도록 설정합니다. 이 기능은 정책을 사용하므로 일부 설정을 변경할 수 없게 됩니다.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "시작 시 Num Lock",
+      "ToolTip": "선택한 프로필과 모든 사용자의 로그인 화면에서 Num Lock 상태를 설정합니다. 다른 잠금 키의 상태는 변경되지 않습니다.",
+      "Values": {
+        "EnableNumLock": "켜짐",
+        "DisableNumLock": "꺼짐"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "바탕 화면의 Windows 스포트라이트",
       "ToolTip": "Windows 스포트라이트 바탕 화면 배경 옵션을 제어합니다. '이 사진에 대해 알아보기' 바로 가기가 있거나 없는 상태로 순환 배경 화면을 유지하거나 Windows 스포트라이트를 완전히 사용하지 않도록 설정할 수 있습니다.",

@@ -251,6 +251,14 @@
       "UndoLabel": "Beragadó billentyűk billentyűparancsának engedélyezése (5x Shift)",
       "ApplyUndoText": "Beragadó billentyűk billentyűparancsának engedélyezése"
     },
+    "EnableNumLock": {
+      "Label": "Num Lock bekapcsolása indításkor",
+      "ApplyText": "A Num Lock bekapcsolása indításkor"
+    },
+    "DisableNumLock": {
+      "Label": "Num Lock kikapcsolása indításkor",
+      "ApplyText": "A Num Lock kikapcsolása indításkor"
+    },
     "DisableWindowSnapping": {
       "Label": "Ablakillesztés letiltása",
       "ToolTip": "Kikapcsolja az ablakok képernyő széléhez vagy sarkaihoz illesztésének lehetőségét.",
@@ -342,6 +350,13 @@
       "ApplyText": "Tárterületsegéd automatikus lemeztisztításának letiltása",
       "UndoLabel": "Tárterületsegéd automatikus lemeztisztításának engedélyezése",
       "ApplyUndoText": "Tárterületsegéd automatikus lemeztisztításának engedélyezése"
+    },
+    "DisableEdgeStartup": {
+      "Label": "A Microsoft Edge háttérben való indításának letiltása a Windows indításakor",
+      "ToolTip": "Minden felhasználónál letiltja az indításgyorsítást és a háttérben futást. Az Edge nem töltődik be előre bejelentkezéskor, és bezárásakor az alkalmazások és bővítmények is leállnak. Ez a funkció házirendeket használ, amelyek zárolnak bizonyos beállításokat.",
+      "ApplyText": "A Microsoft Edge indításgyorsításának és háttérben futásának letiltása",
+      "UndoLabel": "A Microsoft Edge háttérben való indításának engedélyezése a Windows indításakor",
+      "ApplyUndoText": "A Microsoft Edge indításgyorsítását és háttérben futását szabályozó házirendek eltávolítása"
     },
     "DisableStartupDelay": {
       "Label": "Indítási alkalmazások késleltetett indításának letiltása",
@@ -592,6 +607,13 @@
       "UndoLabel": "'Megosztás' lehetőség megjelenítése a helyi menüben",
       "ApplyUndoText": "'Megosztás' megjelenítése a helyi menüben"
     },
+    "DisableExplorerPreloading": {
+      "Label": "A Fájlkezelő előzetes betöltésének letiltása",
+      "ToolTip": "A Windows előre betölti a Fájlkezelőt, hogy gyorsabban megnyíljon. Ez akkor is memóriát foglal, ha a Fájlkezelő összes ablaka zárva van. A letiltás csökkentheti a memóriahasználatot, de a Fájlkezelő lassabban nyílhat meg.",
+      "ApplyText": "A Fájlkezelő előzetes betöltésének letiltása folyamatban",
+      "UndoLabel": "A Fájlkezelő előzetes betöltésének engedélyezése",
+      "ApplyUndoText": "A Fájlkezelő előzetes betöltésének engedélyezése folyamatban"
+    },
     "DisableBraveBloat": {
       "Label": "Felesleges funkciók letiltása a Brave böngészőben (MI, Crypto stb.)",
       "ToolTip": "Letiltja a Brave beépített MI-funkcióit, Crypto pénztárcáját, a Híreket, a Jutalmakat, a Talkot és a VPN-t. Ez a funkció házirendeket használ, amelyek zárolnak bizonyos beállításokat.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "Num Lock indításkor",
+      "ToolTip": "Beállítja a Num Lock állapotát a kiválasztott profilban és minden felhasználó bejelentkezési képernyőjén. A többi zárolóbillentyű állapota nem változik.",
+      "Values": {
+        "EnableNumLock": "Bekapcsolva",
+        "DisableNumLock": "Kikapcsolva"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Windows Reflektorfény az asztalon",
       "ToolTip": "Ez a beállítás a Windows Reflektorfény asztali háttér beállítását szabályozza. Tartsa meg a váltakozó háttérképet a 'További információ a képről' parancsikonnal vagy anélkül, vagy tiltsa le teljesen a Windows Reflektorfény funkciót.",

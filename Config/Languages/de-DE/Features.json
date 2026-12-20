@@ -251,6 +251,14 @@
       "UndoLabel": "Tastenkombination für Einrastfunktion aktivieren (5-mal Umschalt)",
       "ApplyUndoText": "Tastenkombination für Einrastfunktion wird aktiviert"
     },
+    "EnableNumLock": {
+      "Label": "Num-Lock beim Start aktivieren",
+      "ApplyText": "Num-Lock wird beim Start aktiviert"
+    },
+    "DisableNumLock": {
+      "Label": "Num-Lock beim Start deaktivieren",
+      "ApplyText": "Num-Lock wird beim Start deaktiviert"
+    },
     "DisableWindowSnapping": {
       "Label": "Fensterandocken deaktivieren",
       "ToolTip": "Hiermit wird die Möglichkeit ausgeschaltet, Fenster an den Seiten oder Ecken des Bildschirms anzudocken.",
@@ -342,6 +350,13 @@
       "ApplyText": "Automatische Speicheroptimierung wird deaktiviert",
       "UndoLabel": "Automatische Speicheroptimierung aktivieren",
       "ApplyUndoText": "Automatische Speicheroptimierung wird aktiviert"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Hintergrundstart von Microsoft Edge beim Windows-Start verhindern",
+      "ToolTip": "Deaktiviert den Startboost und den Hintergrundmodus für alle Benutzer. Edge wird bei der Anmeldung nicht vorgeladen und Apps und Erweiterungen laufen nach dem Schließen nicht weiter. Diese Funktion verwendet Richtlinien, wodurch bestimmte Einstellungen gesperrt werden.",
+      "ApplyText": "Startboost und Hintergrundmodus von Microsoft Edge werden deaktiviert",
+      "UndoLabel": "Hintergrundstart von Microsoft Edge beim Windows-Start zulassen",
+      "ApplyUndoText": "Richtlinien für Startboost und Hintergrundmodus von Microsoft Edge werden entfernt"
     },
     "DisableStartupDelay": {
       "Label": "Verzögerten Start von Autostart-Apps deaktivieren",
@@ -592,6 +607,13 @@
       "UndoLabel": "Option „Freigeben“ im Kontextmenü anzeigen",
       "ApplyUndoText": "„Freigeben“ wird im Kontextmenü angezeigt"
     },
+    "DisableExplorerPreloading": {
+      "Label": "Vorladen des Datei-Explorers deaktivieren",
+      "ToolTip": "Windows lädt den Datei-Explorer vor, damit er schneller startet. Das belegt auch bei geschlossenen Fenstern Arbeitsspeicher. Ohne Vorladen kann der Speicherverbrauch sinken, der Start kann aber länger dauern.",
+      "ApplyText": "Vorladen des Datei-Explorers wird deaktiviert",
+      "UndoLabel": "Vorladen des Datei-Explorers aktivieren",
+      "ApplyUndoText": "Vorladen des Datei-Explorers wird aktiviert"
+    },
     "DisableBraveBloat": {
       "Label": "Überflüssige Funktionen im Brave-Browser deaktivieren (KI, Krypto usw.)",
       "ToolTip": "Hiermit werden die integrierten KI-Funktionen, die Krypto-Wallet, News, Rewards, Talk und VPN von Brave deaktiviert. Diese Funktion verwendet Richtlinien, wodurch bestimmte Einstellungen gesperrt werden.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "Num-Lock beim Start",
+      "ToolTip": "Legt den Num-Lock-Status für das ausgewählte Profil und den Anmeldebildschirm aller Benutzer fest. Andere Feststelltasten bleiben unverändert.",
+      "Values": {
+        "EnableNumLock": "Aktiviert",
+        "DisableNumLock": "Deaktiviert"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Windows-Blickpunkt auf dem Desktop",
       "ToolTip": "Diese Einstellung steuert die Option für den Desktophintergrund mit Windows-Blickpunkt. Behalten Sie die wechselnde Hintergrundbildrotation mit oder ohne die Verknüpfung „Informationen zu diesem Bild“ bei, oder deaktivieren Sie Windows-Blickpunkt vollständig.",

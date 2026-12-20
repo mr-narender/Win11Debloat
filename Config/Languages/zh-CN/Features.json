@@ -251,6 +251,14 @@
       "UndoLabel": "启用粘滞键快捷键（连按 5 次 Shift）",
       "ApplyUndoText": "正在启用粘滞键快捷键"
     },
+    "EnableNumLock": {
+      "Label": "启动时开启 Num Lock",
+      "ApplyText": "正在设置启动时开启 Num Lock"
+    },
+    "DisableNumLock": {
+      "Label": "启动时关闭 Num Lock",
+      "ApplyText": "正在设置启动时关闭 Num Lock"
+    },
     "DisableWindowSnapping": {
       "Label": "禁用窗口贴靠",
       "ToolTip": "关闭将窗口贴靠到屏幕边缘或角落的功能。",
@@ -342,6 +350,13 @@
       "ApplyText": "正在禁用存储感知自动磁盘清理",
       "UndoLabel": "启用存储感知自动磁盘清理",
       "ApplyUndoText": "正在启用存储感知自动磁盘清理"
+    },
+    "DisableEdgeStartup": {
+      "Label": "阻止 Microsoft Edge 随 Windows 在后台启动",
+      "ToolTip": "为所有用户禁用启动增强和后台模式。登录时不会预加载 Edge，关闭浏览器后应用和扩展也会停止运行。此功能通过策略实现，会锁定部分设置。",
+      "ApplyText": "正在禁用 Microsoft Edge 启动增强和后台模式",
+      "UndoLabel": "允许 Microsoft Edge 随 Windows 在后台启动",
+      "ApplyUndoText": "正在删除 Microsoft Edge 启动增强和后台模式策略"
     },
     "DisableStartupDelay": {
       "Label": "取消启动应用运行前的等待时间",
@@ -592,6 +607,13 @@
       "UndoLabel": "显示右键菜单中的“共享”",
       "ApplyUndoText": "正在显示右键菜单中的“共享”"
     },
+    "DisableExplorerPreloading": {
+      "Label": "禁用文件资源管理器预加载",
+      "ToolTip": "Windows 会预加载文件资源管理器以加快打开速度，因此即使关闭所有文件资源管理器窗口，仍会占用部分内存。禁用预加载可能会减少内存占用，但文件资源管理器的打开速度可能会变慢。",
+      "ApplyText": "正在禁用文件资源管理器预加载",
+      "UndoLabel": "启用文件资源管理器预加载",
+      "ApplyUndoText": "正在启用文件资源管理器预加载"
+    },
     "DisableBraveBloat": {
       "Label": "禁用 Brave 浏览器中的附加功能（AI、加密货币等）",
       "ToolTip": "禁用 Brave 内置的AI、加密货币钱包、新闻、Rewards、Talk 和 VPN 功能。此功能通过策略实现，会锁定部分设置。",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "启动时的 Num Lock",
+      "ToolTip": "设置所选用户配置文件和所有用户登录屏幕的 Num Lock 状态。其他锁定键的状态保持不变。",
+      "Values": {
+        "EnableNumLock": "开启",
+        "DisableNumLock": "关闭"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Windows 聚焦桌面背景",
       "ToolTip": "设置 Windows 聚焦桌面背景。可以保留轮换壁纸并选择是否显示“了解此图片”快捷方式，也可以完全禁用 Windows 聚焦。",

@@ -251,6 +251,14 @@
       "UndoLabel": "固定キー機能のキーボード ショートカット (Shift キー 5 回) を有効にする",
       "ApplyUndoText": "固定キー機能のキーボード ショートカットを有効にしています"
     },
+    "EnableNumLock": {
+      "Label": "起動時に Num Lock をオンにする",
+      "ApplyText": "起動時に Num Lock をオンに設定しています"
+    },
+    "DisableNumLock": {
+      "Label": "起動時に Num Lock をオフにする",
+      "ApplyText": "起動時に Num Lock をオフに設定しています"
+    },
     "DisableWindowSnapping": {
       "Label": "ウィンドウのスナップを無効にする",
       "ToolTip": "画面の端や四隅にウィンドウをスナップする機能をオフにします。",
@@ -342,6 +350,13 @@
       "ApplyText": "ストレージ センサーの自動ディスク クリーンアップを無効にしています",
       "UndoLabel": "ストレージ センサーの自動ディスク クリーンアップを有効にする",
       "ApplyUndoText": "ストレージ センサーの自動ディスク クリーンアップを有効にしています"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Windows 起動時に Microsoft Edge がバックグラウンドで起動しないようにする",
+      "ToolTip": "すべてのユーザーのスタートアップ ブーストとバックグラウンド モードを無効にします。サインイン時に Edge が事前に読み込まれず、ブラウザーを閉じるとアプリと拡張機能も停止します。この機能はポリシーを使用するため、一部の設定がロックされます。",
+      "ApplyText": "Microsoft Edge のスタートアップ ブーストとバックグラウンド モードを無効にしています",
+      "UndoLabel": "Windows 起動時に Microsoft Edge のバックグラウンドでの起動を許可する",
+      "ApplyUndoText": "Microsoft Edge のスタートアップ ブーストとバックグラウンド モードのポリシーを削除しています"
     },
     "DisableStartupDelay": {
       "Label": "スタートアップ アプリの起動遅延を無効にする",
@@ -592,6 +607,13 @@
       "UndoLabel": "コンテキスト メニューの「共有」オプションを表示する",
       "ApplyUndoText": "コンテキスト メニューに「共有」を表示しています"
     },
+    "DisableExplorerPreloading": {
+      "Label": "エクスプローラーの事前読み込みを無効にする",
+      "ToolTip": "Windows はエクスプローラーをすばやく開けるように事前に読み込むため、すべてのウィンドウを閉じてもメモリを使用します。事前読み込みを無効にすると、メモリ使用量が減る可能性がありますが、起動に時間がかかる場合があります。",
+      "ApplyText": "エクスプローラーの事前読み込みを無効にしています",
+      "UndoLabel": "エクスプローラーの事前読み込みを有効にする",
+      "ApplyUndoText": "エクスプローラーの事前読み込みを有効にしています"
+    },
     "DisableBraveBloat": {
       "Label": "Brave ブラウザーの不要な機能 (AI、暗号資産など) を無効にする",
       "ToolTip": "Brave に組み込まれている AI 機能、暗号資産ウォレット、News、Rewards、Talk、VPN を無効にします。この機能はポリシーを使用するため、一部の設定がロックされます。",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "起動時の Num Lock",
+      "ToolTip": "選択したプロファイルとすべてのユーザーのサインイン画面で Num Lock の状態を設定します。他のロックキーの状態は変更されません。",
+      "Values": {
+        "EnableNumLock": "有効",
+        "DisableNumLock": "無効"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "デスクトップの Windows Spotlight",
       "ToolTip": "この設定は、デスクトップ背景の Windows Spotlight オプションを制御します。「この写真に関する詳細情報」ショートカットの有無にかかわらず日替わりの壁紙を維持するか、Windows Spotlight を完全に無効にします。",

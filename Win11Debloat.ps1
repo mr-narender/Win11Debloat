@@ -26,6 +26,7 @@ param (
     [switch]$EnableWindowsSubsystemForLinux,
     [switch]$DisableTelemetry,
     [switch]$DisableFastStartup,
+    [switch]$DisableEdgeStartup,
     [switch]$DisableStartupDelay,
     [switch]$DisableBitlockerAutoEncryption,
     [switch]$DisableModernStandbyNetworking,
@@ -85,6 +86,7 @@ param (
     [switch]$RevertContextMenu,
     [switch]$DisableMouseAcceleration,
     [switch]$DisableStickyKeys,
+    [switch]$EnableNumLock, [switch]$DisableNumLock,
     [switch]$DisableWindowSnapping,
     [switch]$DisableSnapAssist,
     [switch]$DisableSnapLayouts,
@@ -102,6 +104,7 @@ param (
     [switch]$HideIncludeInLibrary,
     [switch]$HideGiveAccessTo,
     [switch]$HideShare,
+    [switch]$DisableExplorerPreloading,
     [switch]$ShowDriveLettersFirst,
     [switch]$ShowDriveLettersLast,
     [switch]$ShowNetworkDriveLettersFirst,
@@ -385,6 +388,7 @@ if (-not $script:WingetInstalled -and -not $Silent) {
 . "$PSScriptRoot/Scripts/CLI/Write-CliHeader.ps1"
 
 # Features functions
+. "$PSScriptRoot/Scripts/Features/NumLock.ps1"
 . "$PSScriptRoot/Scripts/Features/Get-CurrentTweakState.ps1"
 . "$PSScriptRoot/Scripts/Features/Invoke-Changes.ps1"
 . "$PSScriptRoot/Scripts/Features/Invoke-SystemRestorePoint.ps1"
@@ -438,6 +442,7 @@ if (-not $script:WingetInstalled -and -not $Silent) {
 
 # Helper functions
 . "$PSScriptRoot/Scripts/Helpers/Add-Parameter.ps1"
+. "$PSScriptRoot/Scripts/Helpers/Remove-FalseSwitchParameters.ps1"
 . "$PSScriptRoot/Scripts/Helpers/Resolve-UserProfilePath.ps1"
 . "$PSScriptRoot/Scripts/Helpers/User-HiveHelpers.ps1"
 . "$PSScriptRoot/Scripts/Helpers/Test-UserProfileExists.ps1"
@@ -483,6 +488,10 @@ $script:UiPreferences = Get-UiPreferences
 $script:Lang = Import-LanguageFile -LanguageCode 'en-US'
 
 $script:Params = $PSBoundParameters
+
+# A switch passed as -Switch:$false is still bound, but means "not requested", the same as when the script relaunches itself as administrator
+Remove-FalseSwitchParameters $script:Params
+
 $script:UndoParams = @{}
 
 # DisableClickToDo is deprecated, Click to Do is now disabled as part of DisableRecall

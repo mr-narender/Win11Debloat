@@ -251,6 +251,14 @@
       "UndoLabel": "Bật phím tắt Phím Dính (nhấn Shift 5 lần)",
       "ApplyUndoText": "Đang bật phím tắt Phím Dính"
     },
+    "EnableNumLock": {
+      "Label": "Bật Num Lock khi khởi động",
+      "ApplyText": "Đang bật Num Lock khi khởi động"
+    },
+    "DisableNumLock": {
+      "Label": "Tắt Num Lock khi khởi động",
+      "ApplyText": "Đang tắt Num Lock khi khởi động"
+    },
     "DisableWindowSnapping": {
       "Label": "Tắt tính năng chia cửa sổ",
       "ToolTip": "Tắt khả năng gắn cửa sổ vào các cạnh hoặc góc màn hình.",
@@ -342,6 +350,13 @@
       "ApplyText": "Đang tắt tự động dọn dẹp ổ đĩa của Nhận biết Lưu trữ",
       "UndoLabel": "Bật tự động dọn dẹp ổ đĩa của Nhận biết Lưu trữ",
       "ApplyUndoText": "Đang bật tự động dọn dẹp ổ đĩa của Nhận biết Lưu trữ"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Ngăn Microsoft Edge khởi động ngầm cùng Windows",
+      "ToolTip": "Tắt tính năng tăng tốc khởi động và chế độ nền cho tất cả người dùng. Edge không được tải sẵn khi đăng nhập và các ứng dụng, tiện ích mở rộng sẽ ngừng chạy khi đóng trình duyệt. Tính năng này sử dụng chính sách, nên một số cài đặt sẽ bị khóa.",
+      "ApplyText": "Đang tắt tính năng tăng tốc khởi động và chế độ nền của Microsoft Edge",
+      "UndoLabel": "Cho phép Microsoft Edge khởi động ngầm cùng Windows",
+      "ApplyUndoText": "Đang gỡ chính sách tăng tốc khởi động và chế độ nền của Microsoft Edge"
     },
     "DisableStartupDelay": {
       "Label": "Tắt độ trễ khởi chạy ứng dụng khi khởi động",
@@ -592,6 +607,13 @@
       "UndoLabel": "Hiện tùy chọn 'Chia sẻ' trong menu ngữ cảnh",
       "ApplyUndoText": "Đang hiện 'Chia sẻ' trong menu ngữ cảnh"
     },
+    "DisableExplorerPreloading": {
+      "Label": "Tắt tính năng tải trước File Explorer",
+      "ToolTip": "Windows tải trước File Explorer để mở nhanh hơn. Việc này vẫn chiếm bộ nhớ ngay cả khi đã đóng tất cả cửa sổ File Explorer. Tắt tính năng tải trước có thể giảm mức sử dụng bộ nhớ nhưng cũng có thể khiến File Explorer mở chậm hơn.",
+      "ApplyText": "Đang tắt tính năng tải trước File Explorer",
+      "UndoLabel": "Bật tính năng tải trước File Explorer",
+      "ApplyUndoText": "Đang bật tính năng tải trước File Explorer"
+    },
     "DisableBraveBloat": {
       "Label": "Tắt các thành phần dư thừa trong trình duyệt Brave (AI, Crypto, v.v.)",
       "ToolTip": "Tắt các tính năng tích hợp của Brave gồm AI, ví Crypto, News, Rewards, Talk và VPN. Tính năng này sử dụng chính sách, nên một số cài đặt sẽ bị khóa.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "Num Lock khi khởi động",
+      "ToolTip": "Đặt trạng thái Num Lock cho hồ sơ đã chọn và màn hình đăng nhập của tất cả người dùng. Các phím khóa khác không thay đổi.",
+      "Values": {
+        "EnableNumLock": "Bật",
+        "DisableNumLock": "Tắt"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Windows Spotlight trên màn hình nền",
       "ToolTip": "Thiết lập này điều khiển tùy chọn hình nền Windows Spotlight. Bạn có thể giữ hình nền xoay vòng kèm hoặc không kèm lối tắt 'Tìm hiểu về ảnh này', hoặc tắt hoàn toàn Windows Spotlight.",

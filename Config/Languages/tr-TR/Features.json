@@ -251,6 +251,14 @@
       "UndoLabel": "Yapışkan Tuşlar kısayolunu aç (5 kez Shift)",
       "ApplyUndoText": "Yapışkan Tuşlar kısayolu açılıyor"
     },
+    "EnableNumLock": {
+      "Label": "Başlangıçta Num Lock’u aç",
+      "ApplyText": "Başlangıçta Num Lock etkinleştiriliyor"
+    },
+    "DisableNumLock": {
+      "Label": "Başlangıçta Num Lock’u kapat",
+      "ApplyText": "Başlangıçta Num Lock devre dışı bırakılıyor"
+    },
     "DisableWindowSnapping": {
       "Label": "Pencere tutturmayı kapat",
       "ToolTip": "Pencerelerin ekranın kenarlarına veya köşelerine tutturulmasını kapatır.",
@@ -342,6 +350,13 @@
       "ApplyText": "Akıllı Depolama kapatılıyor",
       "UndoLabel": "Akıllı Depolama özelliğini aç",
       "ApplyUndoText": "Akıllı Depolama açılıyor"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Microsoft Edge’in Windows ile birlikte arka planda başlamasını engelle",
+      "ToolTip": "Tüm kullanıcılar için başlangıç hızlandırmayı ve arka plan modunu kapatır. Edge oturum açıldığında önceden yüklenmez ve tarayıcı kapatıldığında uygulamalar ve uzantılar çalışmayı bırakır. Bu ayar ilke aracılığıyla uygulanır ve bazı seçenekleri kilitler.",
+      "ApplyText": "Microsoft Edge başlangıç hızlandırma ve arka plan modu devre dışı bırakılıyor",
+      "UndoLabel": "Microsoft Edge’in Windows ile birlikte arka planda başlamasına izin ver",
+      "ApplyUndoText": "Microsoft Edge başlangıç hızlandırma ve arka plan modu ilkeleri kaldırılıyor"
     },
     "DisableStartupDelay": {
       "Label": "Başlangıç uygulamalarının gecikmeli başlatılmasını kapat",
@@ -592,6 +607,13 @@
       "UndoLabel": "Sağ tık menüsündeki 'Paylaş' seçeneğini göster",
       "ApplyUndoText": "Sağ tık menüsündeki 'Paylaş' gösteriliyor"
     },
+    "DisableExplorerPreloading": {
+      "Label": "Dosya Gezgini’nin önceden yüklenmesini devre dışı bırak",
+      "ToolTip": "Windows, daha hızlı açılması için Dosya Gezgini’ni önceden yükler. Bu işlem tüm pencereler kapalıyken bile bellek kullanır. Önceden yüklemeyi devre dışı bırakmak bellek kullanımını azaltabilir, ancak Dosya Gezgini daha yavaş açılabilir.",
+      "ApplyText": "Dosya Gezgini’nin önceden yüklenmesi devre dışı bırakılıyor",
+      "UndoLabel": "Dosya Gezgini’nin önceden yüklenmesini etkinleştir",
+      "ApplyUndoText": "Dosya Gezgini’nin önceden yüklenmesi etkinleştiriliyor"
+    },
     "DisableBraveBloat": {
       "Label": "Brave tarayıcısındaki gereksiz özellikleri kapat (yapay zeka, kripto vb.)",
       "ToolTip": "Brave'in yerleşik yapay zeka özelliklerini, kripto cüzdanını, Haberler, Ödüller, Talk ve VPN'i kapatır. Bu ayar ilke aracılığıyla uygulanır ve bazı seçenekleri kilitler.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "Başlangıçta Num Lock",
+      "ToolTip": "Seçili profil ve tüm kullanıcıların oturum açma ekranı için Num Lock durumunu ayarlar. Diğer kilit tuşlarının durumu değişmez.",
+      "Values": {
+        "EnableNumLock": "Açık",
+        "DisableNumLock": "Kapalı"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Masaüstünde Windows spot ışığı (Spotlight)",
       "ToolTip": "Windows spot ışığının masaüstü arka planını yönetir. 'Bu resim hakkında bilgi edinin' kısayolunu gösterebilir veya gizleyebilir, Windows spot ışığını kapatabilirsiniz.",

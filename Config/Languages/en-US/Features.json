@@ -251,6 +251,14 @@
       "UndoLabel": "Enable Sticky Keys keyboard shortcut (5x shift)",
       "ApplyUndoText": "Enabling the Sticky Keys keyboard shortcut"
     },
+    "EnableNumLock": {
+      "Label": "Enable Num Lock at startup",
+      "ApplyText": "Enabling Num Lock at startup"
+    },
+    "DisableNumLock": {
+      "Label": "Disable Num Lock at startup",
+      "ApplyText": "Disabling Num Lock at startup"
+    },
     "DisableWindowSnapping": {
       "Label": "Disable window snapping",
       "ToolTip": "This will turn off the ability to snap windows to the sides or corners of the screen.",
@@ -342,6 +350,13 @@
       "ApplyText": "Disabling Storage Sense automatic disk cleanup",
       "UndoLabel": "Enable Storage Sense automatic disk cleanup",
       "ApplyUndoText": "Enabling Storage Sense automatic disk cleanup"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Prevent Microsoft Edge from starting in the background with Windows",
+      "ToolTip": "Disables startup boost and background mode for all users so Edge won't preload at sign-in or keep apps and extensions running after you close it. This feature uses policies, which will lock down certain settings.",
+      "ApplyText": "Disabling Microsoft Edge startup boost and background mode",
+      "UndoLabel": "Allow Microsoft Edge to start in the background with Windows",
+      "ApplyUndoText": "Removing Microsoft Edge startup boost and background mode policies"
     },
     "DisableStartupDelay": {
       "Label": "Disable delayed launch of startup apps",
@@ -592,6 +607,13 @@
       "UndoLabel": "Show 'Share' option in the context menu",
       "ApplyUndoText": "Showing 'Share' in the context menu"
     },
+    "DisableExplorerPreloading": {
+      "Label": "Disable File Explorer preloading",
+      "ToolTip": "Windows preloads File Explorer so it opens faster, using memory even when no File Explorer windows are open. Disabling preloading can reduce memory usage but may make File Explorer slower to open.",
+      "ApplyText": "Disabling File Explorer preloading",
+      "UndoLabel": "Enable File Explorer preloading",
+      "ApplyUndoText": "Enabling File Explorer preloading"
+    },
     "DisableBraveBloat": {
       "Label": "Disable bloat in Brave browser (AI, Crypto, etc.)",
       "ToolTip": "This will disable Brave's built-in AI features, Crypto wallet, News, Rewards, Talk and VPN. This feature uses policies, which will lock down certain settings.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "Num Lock at startup",
+      "ToolTip": "Sets Num Lock for the selected profile and the sign-in screen for all users. Other lock keys are unchanged.",
+      "Values": {
+        "EnableNumLock": "Enabled",
+        "DisableNumLock": "Disabled"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Windows spotlight on the desktop",
       "ToolTip": "This setting controls the Windows spotlight desktop background option. Keep the rotating wallpaper with or without the 'Learn about this picture' shortcut, or disable Windows spotlight entirely.",

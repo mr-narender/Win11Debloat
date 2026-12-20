@@ -251,6 +251,14 @@
       "UndoLabel": "Abilita la scorciatoia da tastiera Tasti permanenti (5 volte Shift)",
       "ApplyUndoText": "Abilitazione della scorciatoia da tastiera Tasti permanenti"
     },
+    "EnableNumLock": {
+      "Label": "Attiva Bloc Num all’avvio",
+      "ApplyText": "Attivazione di Bloc Num all’avvio"
+    },
+    "DisableNumLock": {
+      "Label": "Disattiva Bloc Num all’avvio",
+      "ApplyText": "Disattivazione di Bloc Num all’avvio"
+    },
     "DisableWindowSnapping": {
       "Label": "Disabilita l'aggancio delle finestre",
       "ToolTip": "Disattiva la possibilità di agganciare le finestre ai lati o agli angoli dello schermo.",
@@ -342,6 +350,13 @@
       "ApplyText": "Disabilitazione della pulizia automatica del disco di Sensore memoria",
       "UndoLabel": "Abilita la pulizia automatica del disco di Sensore memoria",
       "ApplyUndoText": "Abilitazione della pulizia automatica del disco di Sensore memoria"
+    },
+    "DisableEdgeStartup": {
+      "Label": "Impedisci l'avvio in background di Microsoft Edge con Windows",
+      "ToolTip": "Disattiva l'avvio rapido e la modalità in background per tutti gli utenti. Edge non viene precaricato all'accesso e le app e le estensioni si arrestano alla chiusura del browser. Questa funzionalità utilizza criteri che bloccheranno alcune impostazioni.",
+      "ApplyText": "Disattivazione dell'avvio rapido e della modalità in background di Microsoft Edge",
+      "UndoLabel": "Consenti l'avvio in background di Microsoft Edge con Windows",
+      "ApplyUndoText": "Rimozione dei criteri per l'avvio rapido e la modalità in background di Microsoft Edge"
     },
     "DisableStartupDelay": {
       "Label": "Disabilita il ritardo delle app ad avvio automatico",
@@ -592,6 +607,13 @@
       "UndoLabel": "Mostra l'opzione 'Condividi' nel menu contestuale",
       "ApplyUndoText": "Visualizzazione di 'Condividi' nel menu contestuale"
     },
+    "DisableExplorerPreloading": {
+      "Label": "Disattiva il precaricamento di Esplora file",
+      "ToolTip": "Windows precarica Esplora file per velocizzarne l’apertura. Questo occupa memoria anche quando tutte le finestre sono chiuse. Disattivare il precaricamento può ridurre il consumo di memoria, ma anche rallentare l’apertura di Esplora file.",
+      "ApplyText": "Disattivazione del precaricamento di Esplora file",
+      "UndoLabel": "Attiva il precaricamento di Esplora file",
+      "ApplyUndoText": "Attivazione del precaricamento di Esplora file"
+    },
     "DisableBraveBloat": {
       "Label": "Disabilita il bloat nel browser Brave (IA, Crypto, ecc.)",
       "ToolTip": "Disabilita le funzionalità IA integrate di Brave, il portafoglio Crypto, News, Rewards, Talk e VPN. Questa funzionalità utilizza criteri che bloccheranno alcune impostazioni.",
@@ -667,6 +689,14 @@
     }
   },
   "UiGroups": {
+    "NumLock": {
+      "Label": "Bloc Num all’avvio",
+      "ToolTip": "Imposta Bloc Num per il profilo selezionato e la schermata di accesso di tutti gli utenti. Gli altri tasti di blocco rimangono invariati.",
+      "Values": {
+        "EnableNumLock": "Attivato",
+        "DisableNumLock": "Disattivato"
+      }
+    },
     "DesktopSpotlight": {
       "Label": "Spotlight di Windows sul desktop",
       "ToolTip": "Questa impostazione controlla l'opzione dello sfondo desktop di Spotlight di Windows. Mantieni lo sfondo a rotazione con o senza il collegamento 'Scopri questa immagine', oppure disabilita completamente Spotlight di Windows.",
