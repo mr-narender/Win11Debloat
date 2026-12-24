@@ -23,8 +23,21 @@ BeforeAll {
 
     . (Join-Path $PSScriptRoot '..\Scripts\FileIO\Import-LanguageFile.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Windows-BuildHelpers.ps1')
+    . (Join-Path $PSScriptRoot '..\Scripts\AppRemoval\Get-PrimaryAppId.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Get-RebootFeatureLabels.ps1')
+    . (Join-Path $PSScriptRoot '..\Scripts\Features\Feature-Actions.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Invoke-Changes.ps1')
+
+    # Copies the shipped actions onto a fixture, so these tests cover the real Features.json declarations.
+    $script:Catalog = @((Get-Content (Join-Path $PSScriptRoot '..\Config\Features.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Features)
+    function Add-CatalogActions {
+        foreach ($featureId in $script:Features.Keys) {
+            $declared = $script:Catalog | Where-Object FeatureId -eq $featureId
+            foreach ($field in 'ApplyFunction', 'UndoFunction', 'RemoveApps') {
+                if ($declared.$field) { $script:Features[$featureId] | Add-Member -NotePropertyName $field -NotePropertyValue $declared.$field }
+            }
+        }
+    }
 
     # Builds a $script:Lang fixture whose Features section mirrors $script:Features exactly,
     # so Get-Translation resolves the same ApplyText/UndoLabel/ApplyUndoText text the fake
@@ -90,6 +103,7 @@ Describe 'Invoke-FeatureApply' {
             ReplaceStartAllUsers = [PSCustomObject]@{ ApplyText = 'Replace Start all users'; RegistryKey = '' }
             DisableStoreSearchSuggestions = [PSCustomObject]@{ ApplyText = 'Disable Store suggestions'; RegistryKey = '' }
         }
+        Add-CatalogActions
         Sync-TestLangFeatures
         Mock Import-RegistryFile { $true }
         Mock Remove-SelectedApps { $true }
@@ -154,7 +168,70 @@ Describe 'Invoke-FeatureApply' {
     ) {
         Invoke-FeatureApply -FeatureId $FeatureId
         Should -Invoke Import-RegistryFile -Times 1 -Exactly
-        Should -Invoke Remove-SelectedApps -Times 1 -Exactly -ParameterFilter { @($Apps) -join ',' -eq $ExpectedApps -join ',' }
+        Should -Invoke Remove-SelectedApps -Times 1 -Exactly -ParameterFilter { (@($Apps) -join ',') -eq ($ExpectedApps -join ',') }
+    }
+
+    It 'runs the registry import, the function and the app removal in that order' {
+        $script:order = [System.Collections.Generic.List[string]]::new()
+        $script:Features.RegistryFeature | Add-Member -NotePropertyMembers @{ ApplyFunction = 'Disable-TelemetryScheduledTasks'; RemoveApps = @('One.App') }
+        Mock Import-RegistryFile { $script:order.Add('registry'); $true }
+        Mock Disable-TelemetryScheduledTasks { $script:order.Add('function'); $true }
+        Mock Remove-SelectedApps { $script:order.Add('apps'); $true }
+
+        Invoke-FeatureApply -FeatureId 'RegistryFeature' | Should -BeTrue
+
+        $script:order | Should -Be @('registry', 'function', 'apps')
+    }
+
+    It 'returns false and skips app removal when the function fails' {
+        $script:Features.RegistryFeature | Add-Member -NotePropertyMembers @{ ApplyFunction = 'Disable-TelemetryScheduledTasks'; RemoveApps = @('One.App') }
+        Mock Disable-TelemetryScheduledTasks { $false }
+
+        Invoke-FeatureApply -FeatureId 'RegistryFeature' | Should -BeFalse
+
+        Should -Invoke Remove-SelectedApps -Times 0 -Exactly
+    }
+
+    It 'uses the last output value as the result of an apply function' -ForEach @(
+        @{ Result = $false }
+        @{ Result = $true }
+    ) {
+        $script:functionResult = $Result
+        Mock Disable-TelemetryScheduledTasks { 'stray output'; $script:functionResult }
+
+        Invoke-FeatureApply -FeatureId 'DisableTelemetry' | Should -Be $Result
+    }
+
+    It 'treats an apply function without a result as a failure' {
+        Mock Disable-TelemetryScheduledTasks {}
+        Invoke-FeatureApply -FeatureId 'DisableTelemetry' | Should -BeFalse
+    }
+
+    It 'returns false when the declared app removal fails' {
+        Mock Remove-SelectedApps { $false }
+        Invoke-FeatureApply -FeatureId 'DisableBing' | Should -BeFalse
+    }
+
+    It 'rejects a function outside the allowlist before changing anything' {
+        $script:Features.RegistryFeature | Add-Member -NotePropertyName ApplyFunction -NotePropertyValue 'Get-Process'
+
+        Invoke-FeatureApply -FeatureId 'RegistryFeature' | Should -BeFalse
+
+        Should -Invoke Get-Process -Times 0 -Exactly
+        Should -Invoke Import-RegistryFile -Times 0 -Exactly
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like "Failed to apply 'Apply registry feature'*'Get-Process' is not a supported feature function*" }
+    }
+
+    It 'writes one progress header for <FeatureId>' -ForEach @(
+        @{ FeatureId = 'RemoveGamingApps'; Header = '> Remove gaming...' }
+        @{ FeatureId = 'DisableWidgets'; Header = '> Disable widgets...' }
+        @{ FeatureId = 'ForceRemoveEdge'; Header = '> Force remove Edge...' }
+        @{ FeatureId = 'ClearStart'; Header = '> Clear Start for user Alice...' }
+        @{ FeatureId = 'RemoveApps'; Header = '> Remove apps for current user...' }
+    ) {
+        Invoke-FeatureApply -FeatureId $FeatureId
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like '> *' }
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq $Header }
     }
 
     It 'forcefully removes Edge when requested' {
@@ -255,6 +332,7 @@ Describe 'Invoke-FeatureApply' {
 
 Describe 'Invoke-ApplyFeatures' {
     BeforeEach {
+        $script:CompletedFeatures = [ordered]@{}
         $script:CancelRequested = $false
         $script:Features = @{
             One = [PSCustomObject]@{ ApplyText = 'Apply one' }
@@ -284,6 +362,27 @@ Describe 'Invoke-ApplyFeatures' {
         $script:progressCalls | Should -HaveCount 0
     }
 
+    It 'does not count an interrupted application as a failed feature' {
+        $script:FeatureFailures = 0
+        Mock Invoke-FeatureApply { $script:CancelRequested = $true; $false }
+
+        Invoke-ApplyFeatures -FeatureIds @('One', 'Two') -StartStep 1 -TotalSteps 2
+
+        $script:FeatureFailures | Should -Be 0
+        Should -Invoke Invoke-FeatureApply -Times 1 -Exactly
+    }
+
+    It 'does not count a failed app removal as a failed feature too' {
+        $script:FeatureFailures = 0
+        $script:AppRemovalFailures = 0
+        Mock Invoke-FeatureApply { $script:AppRemovalFailures++; $false }
+
+        Invoke-ApplyFeatures -FeatureIds @('One') -StartStep 1 -TotalSteps 1
+
+        $script:FeatureFailures | Should -Be 0
+        $script:AppRemovalFailures | Should -Be 1
+    }
+
     It 'counts a failed feature application and continues with later features' {
         $script:FeatureFailures = 0
         Mock Invoke-FeatureApply {
@@ -294,12 +393,15 @@ Describe 'Invoke-ApplyFeatures' {
         Invoke-ApplyFeatures -FeatureIds @('One', 'Two') -StartStep 1 -TotalSteps 2
 
         $script:FeatureFailures | Should -Be 1
+        $script:CompletedFeatures.Contains('One') | Should -BeFalse
+        $script:CompletedFeatures['Two'] | Should -Be 'Label'
         Should -Invoke Invoke-FeatureApply -Times 2 -Exactly
     }
 }
 
 Describe 'Invoke-UndoFeatures' {
     BeforeEach {
+        $script:CompletedFeatures = [ordered]@{}
         $script:CancelRequested = $false
         $script:ApplyProgressCallback = $null
         $script:Features = @{
@@ -316,6 +418,7 @@ Describe 'Invoke-UndoFeatures' {
         Invoke-UndoFeatures -FeatureIds @('RegistryUndo') -StartStep 1 -TotalSteps 1
 
         Should -Invoke Invoke-FeatureUndo -Times 1 -Exactly -ParameterFilter { $FeatureId -eq 'RegistryUndo' }
+        $script:CompletedFeatures['RegistryUndo'] | Should -Be 'UndoLabel'
     }
 
     It 'handles unknown and custom features without attempting a registry import' {
@@ -327,12 +430,24 @@ Describe 'Invoke-UndoFeatures' {
 
     It 'counts one failure when a feature undo fails' {
         $script:FeatureFailures = 0
+        $script:CompletedFeatures['RegistryUndo'] = 'Label'
         Mock Invoke-FeatureUndo { $false }
 
         Invoke-UndoFeatures -FeatureIds @('RegistryUndo') -StartStep 1 -TotalSteps 1
 
         $script:FeatureFailures | Should -Be 1
+        $script:CompletedFeatures['RegistryUndo'] | Should -Be 'Label'
         Should -Invoke Invoke-FeatureUndo -Times 1 -Exactly
+    }
+
+    It 'does not count an interrupted undo as a failed feature' {
+        $script:FeatureFailures = 0
+        Mock Invoke-FeatureUndo { $script:CancelRequested = $true; $false }
+
+        Invoke-UndoFeatures -FeatureIds @('RegistryUndo') -StartStep 1 -TotalSteps 1
+
+        $script:FeatureFailures | Should -Be 0
+        $script:CompletedFeatures.Count | Should -Be 0
     }
 
     It 'stops before undoing when cancellation is requested' {
@@ -354,6 +469,7 @@ Describe 'Invoke-FeatureUndo' {
             DisableTelemetry = [PSCustomObject]@{}
             DisableStoreSearchSuggestions = [PSCustomObject]@{}
         }
+        Add-CatalogActions
         Sync-TestLangFeatures
         Mock Set-StoreSearchSuggestionsEnabledForAllUsers { $true }
         Mock Set-StoreSearchSuggestionsEnabled { $true }
@@ -390,7 +506,7 @@ Describe 'Invoke-FeatureUndo' {
     }
 
     It 'disables Sandbox and re-enables telemetry tasks' {
-        $script:Features.DisableTelemetry = [PSCustomObject]@{ ApplyUndoText = 'Enable telemetry'; RegistryUndoKey = 'enable-telemetry.reg' }
+        $script:Features.DisableTelemetry = [PSCustomObject]@{ ApplyUndoText = 'Enable telemetry'; RegistryUndoKey = 'enable-telemetry.reg'; UndoFunction = 'Enable-TelemetryScheduledTasks' }
         Invoke-FeatureUndo -FeatureId 'EnableWindowsSandbox'
         Invoke-FeatureUndo -FeatureId 'DisableTelemetry'
         Should -Invoke Disable-WindowsFeature -Times 1 -Exactly -ParameterFilter { $FeatureName -eq 'Containers-DisposableClientVM' }
@@ -399,12 +515,41 @@ Describe 'Invoke-FeatureUndo' {
     }
 
     It 'returns false without side effects when a registry undo import fails' {
-        $script:Features.DisableTelemetry = [PSCustomObject]@{ ApplyUndoText = 'Enable telemetry'; RegistryUndoKey = 'enable-telemetry.reg' }
+        $script:Features.DisableTelemetry = [PSCustomObject]@{ ApplyUndoText = 'Enable telemetry'; RegistryUndoKey = 'enable-telemetry.reg'; UndoFunction = 'Enable-TelemetryScheduledTasks' }
         Mock Import-RegistryFile { $false }
 
         Invoke-FeatureUndo -FeatureId 'DisableTelemetry' | Should -BeFalse
 
         Should -Invoke Enable-TelemetryScheduledTasks -Times 0 -Exactly
+    }
+
+    It 'uses the last output value as the result of an undo function' {
+        Mock Disable-WindowsFeature { 'stray output'; $false }
+        Invoke-FeatureUndo -FeatureId 'EnableWindowsSandbox' | Should -Be $false
+    }
+
+    It 'rejects an undo function outside the allowlist before changing anything' {
+        $script:Features.DisableTelemetry = [PSCustomObject]@{ RegistryUndoKey = 'enable-telemetry.reg'; UndoFunction = 'Get-Process' }
+        Mock Get-Process {}
+        Mock Write-Warning {}
+
+        Invoke-FeatureUndo -FeatureId 'DisableTelemetry' | Should -BeFalse
+
+        Should -Invoke Get-Process -Times 0 -Exactly
+        Should -Invoke Import-RegistryFile -Times 0 -Exactly
+    }
+
+    It 'does not reinstall removed apps, and needs a registry file or undo function to undo' {
+        $script:Features.DisableBing = [PSCustomObject]@{ RegistryUndoKey = 'bing.reg'; RemoveApps = @('Microsoft.BingSearch') }
+        $script:Features.DisableWidgets = [PSCustomObject]@{ ApplyFunction = 'Stop-WidgetProcesses'; RemoveApps = @('One.App') }
+        Mock Remove-SelectedApps {}
+        Mock Write-Warning {}
+
+        Invoke-FeatureUndo -FeatureId 'DisableBing' | Should -BeTrue
+        Invoke-FeatureUndo -FeatureId 'DisableWidgets' | Should -BeFalse
+
+        Should -Invoke Remove-SelectedApps -Times 0 -Exactly
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -eq "Feature 'DisableWidgets' does not support undo." }
     }
 
     It 'warns and returns false for an unknown feature' {
@@ -418,6 +563,7 @@ Describe 'Invoke-FeatureUndo' {
 
 Describe 'Invoke-AllChanges' {
     BeforeEach {
+        $script:AppRemovalAliases = $null
         $script:Params = @{ RegistryApply = $true; CustomApply = $true }
         $script:UndoParams = @{ RegistryUndo = $true }
         $script:ControlParams = @('WhatIf', 'Silent', 'User', 'Sysprep')
@@ -492,11 +638,15 @@ Describe 'Invoke-AllChanges' {
         Should -Invoke Invoke-UndoFeatures -Times 0 -Exactly
     }
 
-    It 'does not enter the undo phase when cancellation occurs during apply' {
-        Mock Invoke-ApplyFeatures { $script:CancelRequested = $true }
+    It 'reports earlier app failures but skips undo when cancelled during apply' {
+        Mock Invoke-ApplyFeatures {
+            $script:AppRemovalIssues['One.App'] = 'Failed'
+            $script:CancelRequested = $true
+        }
         Invoke-AllChanges
         Should -Invoke Invoke-ApplyFeatures -Times 1 -Exactly
         Should -Invoke Invoke-UndoFeatures -Times 0 -Exactly
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*One.App*' }
     }
 
     It 'rejects SYSTEM execution without an explicit user target' {
@@ -536,24 +686,59 @@ Describe 'Invoke-AllChanges' {
         Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -match '1 feature change\(s\) failed\.' }
     }
 
-    It 'reports app removal failures after all requested work completes' {
+    It 'lists each app once and counts only failures when the <First> Edge ID is processed first' -ForEach @(
+        @{ First = 'failed'; Issues = [ordered]@{ 'XPFFTQ037JWMHS' = 'Failed'; 'Microsoft.Edge' = 'Unverified'; 'XP9CXNGPPJ97XX' = 'Failed'; 'Other.App' = 'Unverified' } }
+        @{ First = 'unverified'; Issues = [ordered]@{ 'Microsoft.Edge' = 'Unverified'; 'XPFFTQ037JWMHS' = 'Failed'; 'XP9CXNGPPJ97XX' = 'Failed'; 'Other.App' = 'Unverified' } }
+    ) {
         $script:Params = @{ CustomApply = $true }
         $script:UndoParams = @{}
-        Mock Invoke-ApplyFeatures { $script:AppRemovalFailures = 2 }
+        $script:issues = $Issues
+        Mock Invoke-ApplyFeatures {
+            $script:AppRemovalAliases = @{ 'XPFFTQ037JWMHS' = 'Microsoft.Edge' }
+            $script:AppRemovalFailures = 4
+            $script:AppRemovalIssues = $script:issues
+        }
+        Mock Get-Translation { 'Microsoft Copilot' } -ParameterFilter { $Key -eq 'XP9CXNGPPJ97XX' }
 
         Invoke-AllChanges
 
-        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -match '2 app removal\(s\) failed' }
+        $script:AppRemovalFailures | Should -Be 2
+        $script:AppRemovalVerificationUnavailable | Should -BeTrue
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter {
+            $Message -eq "2 app removal(s) failed:`n  - Microsoft.Edge`n  - Microsoft Copilot"
+        }
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter {
+            $Message -eq "Unable to verify removal of the following apps:`n  - Other.App"
+        }
+    }
+
+    It 'suppresses an unverified alias of a deferred app but retains a real failure' {
+        $script:Params = @{ CustomApply = $true }
+        $script:UndoParams = @{}
+        Mock Invoke-ApplyFeatures {
+            $script:AppRemovalAliases = @{ 'XPFFTQ037JWMHS' = 'Microsoft.Edge' }
+            $script:WingetDeferredRemovals = @{ 'Microsoft.Edge' = 'Alice'; 'Microsoft.OneDrive' = 'Alice' }
+            $script:AppRemovalIssues = @{ 'XPFFTQ037JWMHS' = 'Unverified'; 'Microsoft.OneDrive' = 'Failed' }
+        }
+
+        Invoke-AllChanges
+
+        $script:AppRemovalFailures | Should -Be 1
+        $script:AppRemovalVerificationUnavailable | Should -BeFalse
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*Microsoft.OneDrive*' }
     }
 
     It 'warns when app removals could not be verified' {
         $script:Params = @{ CustomApply = $true }
         $script:UndoParams = @{}
-        Mock Invoke-ApplyFeatures { $script:AppRemovalVerificationUnavailable = $true }
+        Mock Invoke-ApplyFeatures { $script:AppRemovalIssues['One.App'] = 'Unverified' }
 
         Invoke-AllChanges
 
-        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -eq 'Unable to verify if all apps were uninstalled successfully.' }
+        $script:AppRemovalFailures | Should -Be 0
+        $script:AppRemovalVerificationUnavailable | Should -BeTrue
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like 'Unable to verify*One.App' }
+        Should -Invoke Write-Warning -Times 0 -Exactly -ParameterFilter { $Message -like '*app removal(s) failed*' }
     }
 
 }
@@ -637,7 +822,8 @@ Describe 'Invoke-AllChanges build gate' {
         $warnings | Should -HaveCount 0
     }
 
-    It 'drops skipped features from the parameters so that they are not part of the reboot advice' {
+    It 'drops skipped features from the parameters and leaves them out of the reboot advice' {
+        Mock Invoke-ApplyFeatures { foreach ($id in $FeatureIds) { $script:CompletedFeatures[$id] = 'Label' } }
         Mock Get-CurrentWindowsBuild { 19045 }
         Mock Get-Translation { $Key }
         $script:Features['Modern'] | Add-Member -NotePropertyName RequiresReboot -NotePropertyValue $true

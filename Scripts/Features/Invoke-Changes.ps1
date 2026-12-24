@@ -1,15 +1,13 @@
 <#
     .SYNOPSIS
-        Applies a single feature/debloat operation.
+        Applies a single feature as declared in Features.json.
 
     .DESCRIPTION
-        Handles two categories of features:
-        - Registry-backed: imports the .reg file via Import-RegistryFile, then runs
-        any post-import side effects (e.g., removing companion app packages).
-        - Custom logic: app removal, Windows optional features, start menu
-        replacement, and other special-case features. Returns $true when the
-        feature completes successfully; otherwise writes a warning and returns
-        $false.
+        Runs the declared steps in order and stops at the first one that fails:
+        1. RegistryKey: imports the .reg file.
+        2. ApplyFunction: runs a function from Feature-Actions.ps1's allowlist.
+        3. RemoveApps: removes a fixed list of app packages.
+        Returns $true when every step succeeds; otherwise $false.
 #>
 function Invoke-FeatureApply {
     param(
@@ -17,142 +15,50 @@ function Invoke-FeatureApply {
         [string]$FeatureId
     )
 
+    $feature = $script:Features[$FeatureId]
+    if (-not $feature.RegistryKey -and -not $feature.ApplyFunction -and -not $feature.RemoveApps) {
+        Write-Warning "Unknown feature '$FeatureId' could not be applied."
+        return $false
+    }
+
+    $applyText = Get-Translation -Key $FeatureId -Field 'ApplyText' -Section 'Features'
+
     try {
-        # Resolve feature metadata from Features.json
-        $feature = $script:Features[$FeatureId]
-        $applyText = Get-Translation -Key $FeatureId -Field 'ApplyText' -Section 'Features'
+        # Check the function first, so that a bad reference cannot leave the feature half applied.
+        if ($feature.ApplyFunction) { Assert-FeatureFunction $feature.ApplyFunction }
 
-    # ---- Registry-backed features: import .reg file, then handle additional tasks ----
-    if ($feature.RegistryKey) {
-        if (-not (Import-RegistryFile "> $applyText..." $feature.RegistryKey)) {
-            return $false
+        if ($feature.RegistryKey) {
+            if (-not (Import-RegistryFile "> $applyText..." $feature.RegistryKey)) { return $false }
+        }
+        elseif (-not $feature.ApplyFunction) {
+            # Registry imports and apply functions write their own header.
+            Write-FeatureHeader -FeatureId $FeatureId
         }
 
-        switch ($FeatureId) {
-            'DisableBing' {
-                # Also remove the app package for Bing search
-                return (Remove-SelectedApps @('Microsoft.BingSearch'))
-            }
-            'DisableCopilot' {
-                # Also remove the app packages for Copilot
-                return (Remove-SelectedApps @('Microsoft.Copilot', 'XP9CXNGPPJ97XX'))
-            }
-            'DisableTelemetry' {
-                # Also disable telemetry scheduled tasks
-                return (Disable-TelemetryScheduledTasks)
-            }
+        if ($feature.ApplyFunction) {
+            # The result is the last value, so stray output cannot turn a failure into a success.
+            $succeeded = & $feature.ApplyFunction | Select-Object -Last 1
+            if (-not $succeeded) { return $false }
         }
+
+        if ($feature.RemoveApps) { return (Remove-SelectedApps @($feature.RemoveApps)) }
         return $true
-    }
-
-    # ---- Custom features (no registry backing, or special handling required) ----
-    switch ($FeatureId) {
-        { $_ -in @('EnableNumLock', 'DisableNumLock') } {
-            Write-Host "> $applyText..."
-            return (Set-NumLockAtStartup -Feature $feature)
-        }
-        'RemoveApps' {
-            Write-Host "> $applyText for $(Get-FriendlyTargetUserName)..."
-            $appsList = Generate-AppsList
-
-            if ($appsList.Count -eq 0) {
-                Write-Host "No valid apps were selected for removal" -ForegroundColor Yellow
-                return $true
-            }
-
-            Write-Host "$($appsList.Count) apps selected for removal"
-            return (Remove-SelectedApps $appsList)
-        }
-        'RemoveGamingApps' {
-            $appsList = @('Microsoft.GamingApp', 'Microsoft.XboxGameOverlay', 'Microsoft.XboxGamingOverlay')
-            Write-Host "> $applyText..."
-            return (Remove-SelectedApps $appsList)
-        }
-        'RemoveHPApps' {
-            $appsList = @('AD2F1837.HPAIExperienceCenter', 'AD2F1837.HPJumpStarts', 'AD2F1837.HPPCHardwareDiagnosticsWindows', 'AD2F1837.HPPowerManager', 'AD2F1837.HPPrivacySettings', 'AD2F1837.HPSupportAssistant', 'AD2F1837.HPSureShieldAI', 'AD2F1837.HPSystemInformation', 'AD2F1837.HPQuickDrop', 'AD2F1837.HPWorkWell', 'AD2F1837.myHP', 'AD2F1837.HPDesktopSupportUtilities', 'AD2F1837.HPQuickTouch', 'AD2F1837.HPEasyClean', 'AD2F1837.HPConnectedMusic', 'AD2F1837.HPFileViewer', 'AD2F1837.HPRegistration', 'AD2F1837.HPWelcome', 'AD2F1837.HPConnectedPhotopoweredbySnapfish', 'AD2F1837.HPPrinterControl')
-            Write-Host "> $applyText..."
-            return (Remove-SelectedApps $appsList)
-        }
-        'ForceRemoveEdge' {
-            Write-Host "> $applyText..."
-            return (Invoke-ForceRemoveEdge)
-        }
-        'DisableWidgets' {
-            Write-Host "> $applyText..."
-            # Stop widgets related processes before removing the app packages to prevent potential issues
-            if (-not $script:Params.ContainsKey("WhatIf")) {
-                Get-Process *Widget* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            }
-
-            return (Remove-SelectedApps @('Microsoft.StartExperiencesApp','MicrosoftWindows.Client.WebExperience','Microsoft.WidgetsPlatformRuntime'))
-        }
-        'EnableWindowsSandbox' {
-            Write-Host "> $applyText..."
-            return (Enable-WindowsFeature "Containers-DisposableClientVM")
-        }
-        'EnableWindowsSubsystemForLinux' {
-            Write-Host "> $applyText..."
-            if (-not (Enable-WindowsFeature "VirtualMachinePlatform")) { return $false }
-            return (Enable-WindowsFeature "Microsoft-Windows-Subsystem-Linux")
-        }
-        'ClearStart' {
-            Write-Host "> $applyText for user $(Get-UserName)..."
-            $startMenuBinFile = Get-StartMenuBinPathForUser -UserName (Get-UserName)
-            if (-not [string]::IsNullOrWhiteSpace($startMenuBinFile)) {
-                return (Replace-StartMenu -startMenuBinFile $startMenuBinFile)
-            }
-            Write-Warning "Unable to apply '$applyText': the Start menu path for user $(Get-UserName) could not be resolved."
-            return $false
-        }
-        'ReplaceStart' {
-            Write-Host "> $applyText for user $(Get-UserName)..."
-            $startMenuBinFile = Get-StartMenuBinPathForUser -UserName (Get-UserName)
-            if (-not [string]::IsNullOrWhiteSpace($startMenuBinFile)) {
-                return (Replace-StartMenu -startMenuBinFile $startMenuBinFile -startMenuTemplate $script:Params.Item("ReplaceStart"))
-            }
-            Write-Warning "Unable to apply '$applyText': the Start menu path for user $(Get-UserName) could not be resolved."
-            return $false
-        }
-        'ClearStartAllUsers' {
-            return (Replace-StartMenuForAllUsers)
-        }
-        'ReplaceStartAllUsers' {
-            return (Replace-StartMenuForAllUsers -startMenuTemplate $script:Params.Item("ReplaceStartAllUsers"))
-        }
-        'DisableStoreSearchSuggestions' {
-            if ($script:Params.ContainsKey("Sysprep")) {
-                Write-Host "> Disabling Microsoft Store search suggestions in the start menu for all users..."
-                return (Set-StoreSearchSuggestionsDisabledForAllUsers)
-            }
-
-            Write-Host "> Disabling Microsoft Store search suggestions for user $(Get-UserName)..."
-            $storeDb = Get-StoreAppsDatabasePathForUser -UserName (Get-UserName)
-            if ($storeDb) {
-                return (Set-StoreSearchSuggestionsDisabled -StoreAppsDatabase $storeDb)
-            }
-            Write-Warning "Unable to disable Microsoft Store search suggestions because the Store database for user $(Get-UserName) could not be resolved."
-            return $false
-        }
-    }
     }
     catch {
         Write-Warning "Failed to apply '$applyText': $($_.Exception.Message)"
         return $false
     }
-
-    Write-Warning "Unknown feature '$FeatureId' could not be applied."
-    return $false
 }
 
 
 <#
     .SYNOPSIS
-        Undoes a single feature.
+        Undoes a single feature as declared in Features.json.
 
     .DESCRIPTION
-        Handles registry-backed undo imports and custom undo logic. Returns
-        $true when the requested undo succeeds; otherwise writes a warning and
-        returns $false.
+        Imports RegistryUndoKey, then runs UndoFunction. Apps removed through RemoveApps are not
+        reinstalled. Returns $true when the requested undo succeeds; otherwise writes a warning
+        and returns $false.
 #>
 function Invoke-FeatureUndo {
     param(
@@ -166,60 +72,29 @@ function Invoke-FeatureUndo {
         return $false
     }
 
+    if (-not $feature.RegistryUndoKey -and -not $feature.UndoFunction) {
+        Write-Warning "Feature '$FeatureId' does not support undo."
+        return $false
+    }
+
     $undoText = Get-Translation -Key $FeatureId -Field 'ApplyUndoText' -Section 'Features'
 
     try {
-        # ---- Registry-backed features: import undo data, then handle additional tasks ----
+        # Check the function first, so that a bad reference cannot leave the feature half undone.
+        if ($feature.UndoFunction) { Assert-FeatureFunction $feature.UndoFunction }
+
         if ($feature.RegistryUndoKey) {
-            if (-not (Import-RegistryFile "> $undoText" (Resolve-UndoRegFilePath $feature.RegistryUndoKey))) {
-                return $false
-            }
-
-            switch ($FeatureId) {
-                'DisableTelemetry' {
-                    # Also re-enable telemetry scheduled tasks.
-                    return (Enable-TelemetryScheduledTasks)
-                }
-            }
-
-            return $true
+            $undoFile = Resolve-UndoRegFilePath $feature.RegistryUndoKey
+            if (-not (Import-RegistryFile "> $undoText" $undoFile)) { return $false }
         }
 
-        # ---- Custom undo features (no registry backing) ----
-        switch ($FeatureId) {
-            'DisableStoreSearchSuggestions' {
-                if ($script:Params.ContainsKey('Sysprep')) {
-                    Write-Host "> Re-enabling Microsoft Store search suggestions in the start menu for all users..."
-                    return (Set-StoreSearchSuggestionsEnabledForAllUsers)
-                }
-
-                Write-Host "> Re-enabling Microsoft Store search suggestions for user $(Get-UserName)..."
-                $storeDb = Get-StoreAppsDatabasePathForUser -UserName (Get-UserName)
-                if ($storeDb) {
-                    return (Set-StoreSearchSuggestionsEnabled -StoreAppsDatabase $storeDb)
-                }
-                Write-Warning "Unable to re-enable Microsoft Store search suggestions because the Store database for user $(Get-UserName) could not be resolved."
-                return $false
-            }
-            'EnableWindowsSandbox' {
-                Write-Host "> $undoText..."
-                return (Disable-WindowsFeature 'Containers-DisposableClientVM')
-            }
-            'EnableWindowsSubsystemForLinux' {
-                Write-Host "> $undoText..."
-                if (-not (Disable-WindowsFeature 'Microsoft-Windows-Subsystem-Linux')) { return $false }
-                return (Disable-WindowsFeature 'VirtualMachinePlatform')
-            }
-        }
+        if ($feature.UndoFunction) { return (& $feature.UndoFunction | Select-Object -Last 1) }
+        return $true
     }
-
     catch {
         Write-Warning "Failed to undo '$undoText': $($_.Exception.Message)"
         return $false
     }
-
-    Write-Warning "Feature '$FeatureId' does not support undo."
-    return $false
 }
 
 
@@ -277,7 +152,10 @@ function Invoke-ApplyFeatures {
         # Compare app-removal failure counts so a feature that only fails due to
         # app removal isn't also double-reported as a feature failure.
         $appRemovalFailuresBefore = $script:AppRemovalFailures
-        if ((-not (Invoke-FeatureApply -FeatureId $featureId)) -and ($script:AppRemovalFailures -eq $appRemovalFailuresBefore)) {
+        $applied = Invoke-FeatureApply -FeatureId $featureId
+        if ($applied) { $script:CompletedFeatures[$featureId] = 'Label' }
+        if ($script:CancelRequested) { return }
+        if (-not $applied -and $script:AppRemovalFailures -eq $appRemovalFailuresBefore) {
             $script:FeatureFailures++
         }
         Write-Host ""
@@ -317,7 +195,10 @@ function Invoke-UndoFeatures {
             & $script:ApplyProgressCallback $step $TotalSteps $undoText
         }
 
-        if (-not (Invoke-FeatureUndo -FeatureId $featureId)) {
+        if (Invoke-FeatureUndo -FeatureId $featureId) {
+            $script:CompletedFeatures[$featureId] = 'UndoLabel'
+        }
+        elseif (-not $script:CancelRequested) {
             $script:FeatureFailures++
         }
         Write-Host ""
@@ -341,6 +222,9 @@ function Invoke-UndoFeatures {
         (used by the GUI modal). Cancellation is checked between each step.
 #>
 function Invoke-AllChanges {
+    # Keep the last successful action per feature for the reboot notice.
+    $script:CompletedFeatures = [ordered]@{}
+    $script:WingetDeferredRemovals = @{}
     if ($script:CancelRequested) { return }
 
     # Guard: prevent running as SYSTEM account without explicit target user
@@ -350,9 +234,9 @@ function Invoke-AllChanges {
     }
 
     $script:AppRemovalFailures = 0
+    $script:AppRemovalIssues = @{}
     $script:FeatureFailures = 0
     $script:AppRemovalVerificationUnavailable = $false
-    $script:WingetDeferredRemovals = @{}
 
     # ---- Gather work items ----
     $applyIds = @()
@@ -374,7 +258,7 @@ function Invoke-AllChanges {
         if ($feature.MaxVersion) { $range += "build $($feature.MaxVersion) or older" }
         Write-Warning "Skipping ${id}: it is only supported on Windows $($range -join ' and '), this system runs build $currentBuild."
 
-        # Also drop it from the parameters, so that later steps (such as the reboot advice) only see what was applied
+        # Also drop it from the parameters, so that later steps do not treat it as selected
         [void]$script:Params.Remove($id)
     }
     $applyIds = @($applyIds | Where-Object { $unsupportedIds -notcontains $_ })
@@ -463,12 +347,10 @@ function Invoke-AllChanges {
         $step += $applyIds.Count
     }
 
-    if ($script:CancelRequested) { return }
-
     # ================================================================
     # Phase 4: Undo features
     # ================================================================
-    if ($undoIds.Count -gt 0) {
+    if (-not $script:CancelRequested -and $undoIds.Count -gt 0) {
         Invoke-UndoFeatures -FeatureIds $undoIds -StartStep ($step + 1) -TotalSteps $totalSteps
         $step += $undoIds.Count
     }
@@ -476,21 +358,41 @@ function Invoke-AllChanges {
     # ================================================================
     # Final: Report failures
     # ================================================================
-    if ($script:AppRemovalFailures -gt 0) {
+    # During apply the counter tracks failed attempts. Report each app only once,
+    # keeping a failure if another package ID for the same app was unverified.
+    $issues = @{}
+    foreach ($id in $script:AppRemovalIssues.Keys) {
+        $primaryId = Get-PrimaryAppId $id
+        if ($issues[$primaryId] -ne 'Failed') { $issues[$primaryId] = $script:AppRemovalIssues[$id] }
+    }
+    foreach ($id in $script:WingetDeferredRemovals.Keys) {
+        $primaryId = Get-PrimaryAppId $id
+        if ($issues[$primaryId] -eq 'Unverified') { $issues.Remove($primaryId) }
+    }
+
+    $script:AppRemovalFailures = @($issues.Values -eq 'Failed').Count
+    $script:AppRemovalVerificationUnavailable = $issues.Values -contains 'Unverified'
+    foreach ($status in 'Failed', 'Unverified') {
+        $appIds = @($issues.Keys | Where-Object { $issues[$_] -eq $status } | Sort-Object)
+        if (-not $appIds.Count) { continue }
+
+        $heading = if ($status -eq 'Failed') {
+            "$($appIds.Count) app removal(s) failed:"
+        }
+        else {
+            "Unable to verify removal of the following apps:"
+        }
+        $lines = foreach ($appId in $appIds) {
+            "  - $(Get-Translation -Key $appId -Field 'FriendlyName' -Section 'Apps')"
+        }
         Write-Host ""
-        Write-Warning "$($script:AppRemovalFailures) app removal(s) failed. See output above for details."
+        Write-Warning (@($heading) + $lines -join "`n")
     }
 
     if ($script:FeatureFailures -gt 0) {
         Write-Host ""
         Write-Warning "$($script:FeatureFailures) feature change(s) failed. See output above for details."
     }
-
-    if ($script:AppRemovalVerificationUnavailable) {
-        Write-Host ""
-        Write-Warning "Unable to verify if all apps were uninstalled successfully."
-    }
-
 }
 
 <#
