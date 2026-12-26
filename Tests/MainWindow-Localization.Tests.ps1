@@ -162,7 +162,7 @@ Describe 'Language changes on existing controls' {
         $selectedItem = $group.SelectedItem
         $script:SelectionChanges = 0
         $group.Add_SelectionChanged({ $script:SelectionChanges++ })
-        $before = @(Get-PendingTweakActions -Window $window -ShowAppliedTweaksMode $true | ForEach-Object { "$($_.Action):$($_.FeatureId)" } | Sort-Object)
+        $before = @(Get-PendingTweakActions -Window $window | ForEach-Object { "$($_.Action):$($_.FeatureId)" } | Sort-Object)
 
         foreach ($language in @('nl-NL', 'pt-BR', 'en-US')) {
             $script:Lang = Import-LanguageFile -LanguageCode $language
@@ -176,7 +176,7 @@ Describe 'Language changes on existing controls' {
             [object]::ReferenceEquals($group.SelectedItem, $selectedItem) | Should -BeTrue
             $group.SelectedIndex | Should -Be 2
             $selectedItem.Content | Should -Be (Get-GroupValueTranslation -GroupId 'SearchIcon' -FeatureId $script:UiControlMappings['Group_SearchIconCombo'].Values[1].FeatureIds[0])
-            @(Get-PendingTweakActions -Window $window -ShowAppliedTweaksMode $true | ForEach-Object { "$($_.Action):$($_.FeatureId)" } | Sort-Object) | Should -Be $before
+            @(Get-PendingTweakActions -Window $window | ForEach-Object { "$($_.Action):$($_.FeatureId)" } | Sort-Object) | Should -Be $before
             $script:FeatureLabelLookup['DisableTelemetry'] | Should -Be $checkbox.Content
             foreach ($category in $script:CategoryLanguageControls) {
                 $category.Header.Text | Should -Be (Get-Translation -Key $category.CategoryId -Field 'Label' -Section 'Categories')
@@ -289,6 +289,28 @@ Describe 'Language changes on existing controls' {
         $window.FindName('UserSelectionDescription').Text | Should -Be (Get-Translation -Key 'DeployUserDescriptionOtherUserNamed' -FormatArgs @('Alice'))
         $window.FindName('AppRemovalScopeDescription').Text | Should -Be (Get-Translation -Key 'AppRemovalScopeDescriptionTargetUser')
         $script:UpdatingLanguage | Should -BeFalse
+    }
+}
+
+Describe 'Font language' {
+    It 'tells WPF the active language, also for menus and tooltips and after a language change' {
+        $script:SharedStylesSchema = Join-Path $script:RepoRoot 'Schemas/SharedStyles.xaml'
+        $xaml = (Get-Content -LiteralPath (Join-Path $script:RepoRoot 'Schemas/MainWindow.xaml') -Raw) -replace '%LANG:\w+%', 'text'
+        $window = [System.Windows.Markup.XamlReader]::Parse($xaml)
+
+        foreach ($language in @('zh-CN', 'zh-TW', 'en-US')) {
+            $script:Lang = [PSCustomObject]@{ LanguageCode = $language }
+            Set-WindowThemeResources -window $window -usesDarkMode $false
+
+            $window.FindName('UserSelectionDescription').Language.IetfLanguageTag | Should -Be $language
+            $window.FindName('MenuAbout').Language.IetfLanguageTag | Should -Be $language
+            # An open tooltip finds its style in the window, here it gets the resources directly
+            $tooltip = [System.Windows.Controls.ToolTip]::new()
+            $tooltip.Content = [System.Windows.Controls.TextBlock]::new()
+            $tooltip.Resources = $window.Resources
+            $tooltip.Style = $window.FindResource([System.Windows.Controls.ToolTip])
+            $tooltip.Content.Language.IetfLanguageTag | Should -Be $language
+        }
     }
 }
 
