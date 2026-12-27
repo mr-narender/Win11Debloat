@@ -94,7 +94,7 @@ Win11Debloat is a PowerShell script with a WPF (Windows Presentation Foundation)
 * `Run.bat` launches a locally downloaded copy of `Win11Debloat.ps1`.
 * `Get.ps1` downloads Win11Debloat and launches `Win11Debloat.ps1`.
 
-Both `Get.ps1` and `Win11Debloat.ps1` support [command-line parameters](https://github.com/Raphire/Win11Debloat/wiki/Command-Line-Interface), allowing Win11Debloat to be configured and run without using the GUI.
+Both `Get.ps1` and `Win11Debloat.ps1` support [command-line parameters](https://github.com/Raphire/Win11Debloat/wiki/Command%E2%80%90line-Interface), allowing Win11Debloat to be configured and run without using the GUI.
 
 ### High-Level Architecture
 
@@ -243,8 +243,9 @@ To add a new app that can be removed via Win11Debloat:
 
    - `AppId`: The package name from `Get-AppxPackage` or the `Id` from
      `winget list`, depending on removal method. Use an array when one app
-     requires multiple identifiers. The GUI looks up the translation entry by
-     the first ID in the array, key `Apps.json` by that one.
+     requires multiple identifiers; selecting the app then removes all of them.
+     The GUI looks up the translation entry by the first ID in the array, key
+     `Apps.json` by that one.
    - `SelectedByDefault`: Set to `true` only for apps that are largely considered bloatware, otherwise set to `false`.
    - `Recommendation`: Indicates how strongly the app is recommended for removal. One of:
      - `safe` — safe to remove for most users
@@ -252,10 +253,10 @@ To add a new app that can be removed via Win11Debloat:
      - `unsafe` — should only remove if the user knows what they are doing
    - `RemovalFunction`: The PowerShell function that removes the app. One of:
      - `Remove-AppxApp` — remove as a standard Appx package via `Remove-AppxPackage` (most apps)
-     - `Remove-WinGetApp` — remove via WinGet (`winget uninstall`). Use for non-Appx apps such as Microsoft Copilot.
-     - `Remove-OneDrive` and `Remove-Edge` — app-specific handling on top of `Remove-WinGetApp`
+     - `Remove-WinGetApp` — remove via WinGet (`winget uninstall`). Use for non-Appx apps.
+     - `Remove-OneDrive`, `Remove-Edge` and `Remove-Copilot` — app-specific handling on top of `Remove-WinGetApp`
 
-     If an app needs its own handling, add a function to `Scripts/AppRemoval/` that takes `-app` and returns a `New-AppRemovalOutcome` result. Import its file in `Win11Debloat.ps1` and add its name to `Get-AppRemovalFunctionNames`.
+     If an app needs its own handling, add a function to `Scripts/AppRemoval/` that takes `-app` and `-targetUser` and returns a `New-AppRemovalOutcome` result. Import its file in `Win11Debloat.ps1` and add its name to `Get-AppRemovalFunctionNames`.
 
 3. **Add the English Translation Entry**: Add a matching entry for your `AppId` to `Config/Languages/en-US/Apps.json` (see [Localizing UI Text](#localizing-ui-text)). Names and descriptions belong only in the language catalogs:
 
@@ -266,7 +267,7 @@ To add a new app that can be removed via Win11Debloat:
    }
    ```
 
-   Add translations to the other shipped language catalogs. Missing translations fall back to English; a missing English entry displays the raw `AppId`.
+   Translations in the other language catalogs are optional. Missing translations fall back to English; a missing English entry displays the raw `AppId`.
 
 4. **Follow the Guidelines**:
 
@@ -310,7 +311,7 @@ Windows Registry Editor Version 5.00
 
 If your feature only imports registry files or removes a fixed list of apps, it needs no custom logic: declare `RegistryKey`, `RegistryUndoKey` and `RemoveApps` in `Features.json`.
 
-For anything else, add a named function to `Scripts/Features/Feature-Actions.ps1` and set it as the feature's `ApplyFunction`. If it also needs custom undo logic, add a second function and set it as `UndoFunction`. These functions take no parameters, write their own progress header, support `-WhatIf` through `$script:Params` and return `$true` on success. Only functions listed in `Get-FeatureFunctionNames` can be used.
+For anything else, add a named function to `Scripts/Features/Feature-Actions.ps1` and set it as the feature's `ApplyFunction`. If it also needs custom undo logic, add a second function and set it as `UndoFunction`. These functions take no parameters, write their own progress header, support `-WhatIf` through `$script:Params` and return `$true` on success. Leave out the header in an `ApplyFunction` when the feature also has a `RegistryKey`, and in an `UndoFunction` when it also has a `RegistryUndoKey`, because the registry import already writes it. Only functions listed in `Get-FeatureFunctionNames` can be used.
 
 #### 2. Add Feature to Features.json
 
@@ -340,6 +341,7 @@ Add your feature to the `"Features"` array in `Config/Features.json`:
 - `RegistryUndoKey`: Filename of the registry file to revert changes or null if feature does not require registry changes.
 - `ApplyFunction`: Optional. The function to run after `RegistryKey` is imported.
 - `RemoveApps`: Optional. An array of app IDs to remove, after `ApplyFunction` has run. Undoing the feature does not reinstall them.
+- `RemoveAppsForAllUsers`: Optional boolean. Set to `true` to remove these apps for all users, regardless of the selected app-removal target.
 - `UndoFunction`: Optional. The function to run after `RegistryUndoKey` is imported.
 - `RequiresReboot`: Optional boolean. Set to `true` if the feature requires a system reboot to take effect.
 - `DisableWhenApplied`: Optional boolean. Set to `true` if the feature has no supported undo method.
@@ -489,7 +491,13 @@ A new language is its own pull request, not something bundled with unrelated cha
 
 3. **Add the language's plural rule**. Strings using the `_one`/`_other` suffix convention (see `AppsSelectedCount_one` in `en-US/Chrome.json`) need a matching `case` in `Get-PluralCategory` (`Scripts/FileIO/Import-LanguageFile.ps1`), keyed by language prefix (`'nl'`). Several languages share English's rule, singular at exactly 1, plural otherwise, and can reuse it as-is. Others need more categories: CLDR defines `zero`/`one`/`two`/`few`/`many`/`other`. Match your key suffixes to whatever categories your language's rule actually uses.
 
-4. **Check your coverage**. Dot-source `Scripts/FileIO/Import-LanguageFile.ps1` and run `Test-LanguageKeyCoverage -LanguageCode '<culture-code>'` to diff your key set against `en-US`. Check `ResolvedLanguageCode` matches the folder you meant to test, `MissingKeys` is the same fallback-eligible gap from step 2, fine to leave for later, and `ExtraKeys` usually means a typo'd key name that nothing will ever look up.
+4. **Check your keys**. Compare your language with `en-US`:
+
+   ```powershell
+   .\Tools\Report-LanguageKeys.ps1 -LanguageCode 'nl-NL'
+   ```
+
+   Missing keys have no translation yet. The GUI shows the English text for them, so you can add them later. Extra keys are never used, usually because of a typo in the key name or a plural suffix that your language's rule doesn't return. If the report says `could not load all catalogs`, check the folder name and the four files.
 
 5. **Test it**. Run `.\Win11Debloat.ps1 -Language '<culture-code>'` to launch the GUI in that language regardless of your Windows display language, and click through every tab, dialog, and tooltip.
 

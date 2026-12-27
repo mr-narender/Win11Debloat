@@ -191,10 +191,10 @@
   "RestoreInvalidBackupMessage": "選択したファイルを読み込めませんでした:\n{0}",
   "RestoreNoBackupFoundTitle": "バックアップが見つかりません",
   "RestoreNoBackupFoundMessage": "{0} のスタート メニュー バックアップ ファイルが見つかりませんでした。手動でバックアップ ファイルを選択するには、「スタート メニューのバックアップを自動検出する」のチェックを外してください。",
+  "RestoreNoRestorableChangesTitle": "復元する項目がありません",
   "RestoreNoRestorableChangesError": "選択したバックアップには復元可能な変更が含まれていません。",
   "RestoreSelectRegistryFileDialogTitle": "レジストリ バックアップ ファイルの選択",
   "RestoreSelectStartMenuFileDialogTitle": "スタート メニュー バックアップ ファイルの選択",
-  "RestoreUnknownFeature": "不明な機能",
 
   "RestoreTargetUnknown": "不明",
   "RestoreTargetDefaultUserProfile": "既定のユーザー プロファイル",
@@ -207,6 +207,7 @@
   "RestoreBackupRestoredTitle": "バックアップが復元されました",
   "RestoreRegistryWhatIfMessage": "[WhatIf] レジストリ バックアップが復元されます (変更は行われていません)。",
   "RestoreRegistrySuccessMessage": "レジストリ バックアップが正常に復元されました。一部の変更を有効にするには再起動が必要な場合があります。",
+  "RestoreRegistrySkippedEntries_other": "このバージョンの Win11Debloat ではサポートされていないため、バックアップ内の {0} 件のレジストリ エントリをスキップしました。詳細はコンソールを確認してください。",
   "RestoreStartMenuFailedMessage": "スタート メニュー バックアップの復元に失敗しました。\n{0}",
   "RestoreStartMenuPartialSuccessMessage": "{0} 人のユーザーのスタート メニュー バックアップが正常に復元されました。\n一部のユーザーは復元できませんでした:\n{1}",
   "RestoreStartMenuWhatIfMessage": "[WhatIf] スタート メニュー バックアップが復元されます (変更は行われていません)。",
@@ -260,8 +261,9 @@
 
   "AppSelectionStatusSelected_other": "{0} 個のアプリが削除対象として選択されています",
   "AppRemovalScopeDescriptionAllUsers": "すべてのユーザーおよび Windows イメージからアプリが削除され、新規ユーザーへの再インストールが防止されます。",
-  "AppRemovalScopeDescriptionCurrentUser": "アプリは現在のユーザーからのみ削除されます。",
-  "AppRemovalScopeDescriptionTargetUser": "アプリは指定された対象ユーザーからのみ削除されます。",
+  "AppRemovalScopeDescriptionCurrentUser": "「アプリの削除」タブで選択したアプリは、現在のユーザーに対してのみ削除されます。",
+  "AppRemovalScopeDescriptionTargetUser": "「アプリの削除」タブで選択したアプリは、指定したユーザーに対してのみ削除されます。",
+  "DeployTweakAppsAllUsers": "選択した調整を適用すると、すべてのユーザーから次のアプリが削除されます: {0}",
 
   "TweaksCategoryHelpTooltip": "Wiki を開いて「{0}」の調整の詳細を表示します",
   "TweaksOptionNoChange": "変更なし",
@@ -357,11 +359,11 @@
   "BackupValueMustNotDefineKind": "バックアップ値「{0}」では、Exists が false のときに Kind を定義することはできません。",
 
   "StartMenuNoBackupFoundForUser": "ユーザー {0} のスタート メニュー バックアップ ファイルが見つかりませんでした。",
-  "StartMenuWhatIfRestoredForUser": "[WhatIf] ユーザー {0} のスタート メニューを復元しました。",
+  "StartMenuWhatIfRestoredForUser": "[WhatIf] ユーザー {0} のスタート メニューが復元されます。",
   "StartMenuRestoredForUser": "ユーザー {0} のスタート メニューを復元しました。",
   "StartMenuRestoreFailedForUser": "ユーザー {0} のスタート メニューの復元に失敗しました。{1}",
   "StartMenuBackupNotVerifiedForUser": "ユーザー {0} のスタート メニューの復元に失敗しました。バックアップ ファイルを検証できませんでした。",
-  "StartMenuWhatIfRemovedDefaultProfile": "[WhatIf] 既定のユーザー プロファイルの start2.bin を削除しました。",
+  "StartMenuWhatIfRemovedDefaultProfile": "[WhatIf] 既定のユーザー プロファイルの start2.bin が削除されます。",
   "StartMenuRemovedDefaultProfile": "既定のユーザー プロファイルの start2.bin を削除しました。",
   "StartMenuRemoveFailedDefaultProfile": "既定のユーザー プロファイルの start2.bin の削除に失敗しました。{0}",
   "StartMenuNoUserLocationsFound": "ユーザーのスタート メニューの場所が見つかりませんでした。"

@@ -110,6 +110,12 @@ function Start-Process {
         $run.Calls[2] | Should -Be 'wait'
     }
 
+    It 'starts the elevated process without the profile' {
+        $run = Invoke-NotElevated @{ DisableTelemetry = $true }
+
+        $run.Calls[1] | Should -BeLike 'start -NoProfile *'
+    }
+
     It 'passes on full paths and leaves other values alone' {
         Push-Location -LiteralPath $TestDrive
         try {
@@ -126,6 +132,14 @@ function Start-Process {
             '-ReplaceStartAllUsers "C:\Start\b.bin"'
             '-Apps "One.App"'
         )) { $run.Calls[1].Contains($expected) | Should -BeTrue -Because "$expected should be in $($run.Calls[1])" }
+    }
+
+    It 'does not turn -RemoveApps into an explicit app list' {
+        $run = Invoke-NotElevated @{ RemoveApps = $true; Config = 'C:\config.json'; AppRemovalTarget = 'CurrentUser' }
+
+        $run.Calls[1] | Should -BeLike '* -RemoveApps*'
+        $run.Calls[1] | Should -BeLike '* -AppRemovalTarget "CurrentUser"*'
+        $run.Calls[1] | Should -Not -BeLike '* -Apps *'
     }
 }
 
@@ -226,7 +240,7 @@ Describe 'Parameter handling and exit codes' {
     BeforeAll {
         $realFunctions = foreach ($file in @(
             'CLI\Wait-ForKeyPress', 'CLI\Show-CliMenuOptions', 'CLI\Show-CliLastUsedSettings', 'CLI\Show-CliDefaultModeAppRemovalOptions'
-            'CLI\Show-CliDefaultModeOptions', 'CLI\Show-CliAppRemoval', 'CLI\Write-PendingChanges', 'CLI\Write-CliHeader', 'FileIO\Import-JsonFile'
+            'CLI\Show-CliDefaultModeOptions', 'CLI\Show-CliAppRemoval', 'CLI\Write-PendingChanges', 'Helpers\Get-TweakAppRemovalSummary', 'AppRemoval\Get-PrimaryAppId', 'CLI\Write-CliHeader', 'FileIO\Import-JsonFile'
             'Helpers\Add-Parameter', 'Helpers\Remove-FalseSwitchParameters', 'Helpers\Windows-BuildHelpers', 'Helpers\Get-UserName'
             'Helpers\Test-ConfigConsistency', 'Helpers\Import-ConfigToParams'
         )) {
@@ -241,17 +255,21 @@ Describe 'Parameter handling and exit codes' {
             @'
 function Get-UserDirectory { param($userName) if ($userName -eq 'Missing') { throw 'Unable to find user directory path for user Missing' } }
 function Get-Translation { param($Key, $Field, $Section, $FormatArgs) $Key }
+function Get-AppRemovalFunction { param($appId) 'Remove-AppxApp' }
 function Get-FriendlyTargetUserName { 'all users' }
+function Get-TargetUserForAppRemoval { if ($behavior.UnknownAccount) { throw 'Unable to look up the account' } }
 function Generate-AppsList { @('One.App') }
 function Import-Settings { param($filePath, $expectedVersion) Add-Parameter 'DisableTelemetry' }
 function Save-Settings {}
 function Show-AppSelectionWindow { $false }
 function Initialize-UiPreferences { param($Language) }
 function Import-LanguageFile { param($LanguageCode) }
+function Show-ConsoleWindow { $calls.Add('console') }
 function Show-MainWindow { $calls.Add('gui'); if ($behavior.GuiFails) { throw 'No GUI' } }
 function Invoke-RestartExplorer { $calls.Add('explorer') }
 function Invoke-AllChanges {
     $calls.Add("apply $(@($script:Params.Keys | Where-Object { $script:ControlParams -notcontains $_ } | Sort-Object) -join ',')")
+    Write-Host "removing '$($script:Params['Apps'])' for '$($script:Params['AppRemovalTarget'])'"
     if ($behavior.Throws) { throw 'Registry backup failed' }
     $script:FeatureFailures = [int]$behavior.FeatureFailures
     $script:AppRemovalFailures = [int]$behavior.AppRemovalFailures
@@ -264,7 +282,7 @@ $script:ModernStandbySupported = $true
 $script:WingetInstalled = -not $behavior.NoWinGet
 $script:SavedSettingsFilePath = $savedSettingsPath
 $script:Features = @{}
-foreach ($id in 'DisableTelemetry', 'NewerTweak') { $script:Features[$id] = [PSCustomObject]@{ FeatureId = $id; MinVersion = $null; MaxVersion = $null } }
+foreach ($id in 'DisableTelemetry', 'NewerTweak', 'RemoveGamingApps') { $script:Features[$id] = [PSCustomObject]@{ FeatureId = $id; MinVersion = $null; MaxVersion = $null } }
 $script:Features.NewerTweak.MinVersion = 26200
 '@
             Get-MainScriptText '^\$script:ControlParams =' '^\$script:ControlParams ='
@@ -277,9 +295,9 @@ $script:Features.NewerTweak.MinVersion = 26200
             Invoke-ScriptText $mainScript $Arguments
         }
 
-        function New-Config([string]$Tweaks, [string]$Deployment) {
+        function New-Config([string]$Tweaks, [string]$Deployment, [string]$Apps) {
             $path = Join-Path $TestDrive 'config.json'
-            Set-Content -LiteralPath $path -Encoding UTF8 -Value ('{ "Version": "1.0", "Tweaks": [ ' + $Tweaks + ' ], "Deployment": [ ' + $Deployment + ' ] }')
+            Set-Content -LiteralPath $path -Encoding UTF8 -Value ('{ "Version": "1.0", "Apps": [ ' + $Apps + ' ], "Tweaks": [ ' + $Tweaks + ' ], "Deployment": [ ' + $Deployment + ' ] }')
             $path
         }
         $telemetry = '{ "Name": "DisableTelemetry", "Value": true }'
@@ -330,6 +348,24 @@ $script:Features.NewerTweak.MinVersion = 26200
 
             $run.ExitCode | Should -Be 1
             $run.Calls | Should -Be 'gui'
+        }
+    }
+
+    Context 'Failing GUI' {
+        It 'shows the console before it waits for a key' {
+            $run = Invoke-Main @{} @{ GuiFails = $true } '2'
+
+            $run.Calls | Should -Be 'gui', 'console', 'key', 'read', 'key'
+            $run.Text | Should -BeLike '*No GUI*continue in CLI mode*'
+        }
+
+        It 'still continues in CLI mode when the console can not be restored' {
+            . (Join-Path $repoRoot 'Scripts\CLI\Show-ConsoleWindow.ps1')
+            Mock Add-Type { throw 'Compiler blocked' }
+
+            { Show-ConsoleWindow } | Should -Not -Throw
+
+            Should -Invoke Add-Type -Times 1 -Exactly
         }
     }
 
@@ -398,17 +434,21 @@ $script:Features.NewerTweak.MinVersion = 26200
             $run.Text | Should -BeLike '*-User and -Sysprep*'
         }
 
-        It 'refuses a config for another user than the one from <Name>' -ForEach @(
-            @{ Name = '-User'; Arguments = @{ User = 'bob' } }
-            @{ Name = '-Sysprep'; Arguments = @{ Sysprep = $true } }
-        ) {
-            $config = New-Config $telemetry '{ "Name": "UserSelectionIndex", "Value": 1 }, { "Name": "OtherUsername", "Value": "alice" }'
+        It 'uses the command line instead of the user and scope in a config' {
+            $config = New-Config $telemetry '{ "Name": "UserSelectionIndex", "Value": 1 }, { "Name": "OtherUsername", "Value": "Missing" }, { "Name": "AppRemovalScopeIndex", "Value": 0 }' '"One.App"'
 
-            $run = Invoke-Main ($Arguments + @{ Config = $config; Silent = $true })
+            $run = Invoke-Main @{ User = 'bob'; AppRemovalTarget = 'bob'; Config = $config } @{} ''
+
+            $run.ExitCode | Should -Be 0
+            $run.Text | Should -BeLike "*Custom Mode*Using -User bob*instead of -User Missing*Using -AppRemovalTarget bob*instead of AllUsers*removing 'One.App' for 'bob'*"
+        }
+
+        It 'stops before any change when the account for the app removal can not be looked up' {
+            $run = Invoke-Main @{ AppRemovalTarget = 'bob'; RemoveApps = $true; DisableTelemetry = $true; Silent = $true } @{ UnknownAccount = $true }
 
             $run.ExitCode | Should -Be 1
             $run.Calls | Should -HaveCount 0
-            $run.Text | Should -BeLike "*targets user 'alice'*"
+            $run.Text | Should -BeLike '*Unable to look up the account*'
         }
 
         It 'checks that the user from a config exists' {
@@ -419,6 +459,103 @@ $script:Features.NewerTweak.MinVersion = 26200
             $run.ExitCode | Should -Be 1
             $run.Calls | Should -HaveCount 0
             $run.Text | Should -BeLike '*for user Missing*'
+        }
+    }
+
+    Context 'Conflicting parameters' {
+        It 'refuses -AppRemovalTarget CurrentUser with -User (apps: <RemoveApps>)' -ForEach @(@{ RemoveApps = $false }, @{ RemoveApps = $true }) {
+            $run = Invoke-Main @{ User = 'bob'; AppRemovalTarget = 'CurrentUser'; RemoveApps = $RemoveApps; DisableTelemetry = $true; Silent = $true }
+
+            $run.ExitCode | Should -Be 1
+            $run.Calls | Should -HaveCount 0
+            $run.Text | Should -BeLike "*changes target user 'bob'*'CurrentUser'*AllUsers or to the targeted user*"
+        }
+
+        It 'refuses -Sysprep with -AppRemovalTarget <Target>' -ForEach @(@{ Target = 'CurrentUser' }, @{ Target = 'bob' }) {
+            $run = Invoke-Main @{ Sysprep = $true; AppRemovalTarget = $Target; RemoveApps = $true; Silent = $true }
+
+            $run.ExitCode | Should -Be 1
+            $run.Calls | Should -HaveCount 0
+            $run.Text | Should -BeLike "*only be removed for all users in Sysprep mode*'$Target'*"
+        }
+
+        It 'accepts <Name> with -AppRemovalTarget <Target>' -ForEach @(
+            @{ Name = '-User'; Arguments = @{ User = 'bob' }; Target = 'AllUsers' }
+            @{ Name = '-User'; Arguments = @{ User = 'bob' }; Target = 'bob' }
+            @{ Name = '-Sysprep'; Arguments = @{ Sysprep = $true }; Target = 'AllUsers' }
+        ) {
+            $run = Invoke-Main ($Arguments + @{ AppRemovalTarget = $Target; RemoveApps = $true; Silent = $true })
+
+            $run.ExitCode | Should -Be 0
+            $run.Text | Should -BeLike "*removing 'Default' for '$Target'*"
+        }
+
+        It 'needs -AppRemovalTarget AllUsers for -Sysprep with a config that removes apps for <Target>' -ForEach @(
+            @{ Target = 'CurrentUser'; Index = 0; Scope = 1 }
+            @{ Target = 'alice'; Index = 1; Scope = 2 }
+        ) {
+            $config = New-Config $telemetry ('{ "Name": "UserSelectionIndex", "Value": ' + $Index + ' }, { "Name": "OtherUsername", "Value": "alice" }, { "Name": "AppRemovalScopeIndex", "Value": ' + $Scope + ' }') '"One.App"'
+
+            $refused = Invoke-Main @{ Sysprep = $true; Config = $config; Silent = $true }
+            $accepted = Invoke-Main @{ Sysprep = $true; AppRemovalTarget = 'AllUsers'; Config = $config; Silent = $true }
+
+            $refused.ExitCode | Should -Be 1
+            $refused.Calls | Should -HaveCount 0
+            $refused.Text | Should -BeLike "*Sysprep mode*'$Target'*Set -AppRemovalTarget to AllUsers*"
+            $accepted.ExitCode | Should -Be 0
+            $accepted.Text | Should -BeLike "*removing 'One.App' for 'AllUsers'*"
+        }
+
+        It 'refuses -Config with -<Preset>, also when the file is missing' -ForEach @(
+            @{ Preset = 'RunDefaults' }, @{ Preset = 'RunDefaultsLite' }, @{ Preset = 'RunSavedSettings' }
+        ) {
+            foreach ($config in (New-Config $telemetry ''), (Join-Path $TestDrive 'missing.json')) {
+                $run = Invoke-Main @{ Config = $config; $Preset = $true; Silent = $true }
+
+                $run.ExitCode | Should -Be 1
+                $run.Calls | Should -HaveCount 0
+                $run.Text | Should -BeLike "*-Config parameter can not be used together with*-$Preset*"
+            }
+        }
+
+        It 'refuses -Apps with a config that contains apps' {
+            $run = Invoke-Main @{ RemoveApps = $true; Apps = 'Two.App'; Config = (New-Config $telemetry '' '"One.App"'); Silent = $true }
+
+            $run.ExitCode | Should -Be 1
+            $run.Calls | Should -HaveCount 0
+            $run.Text | Should -BeLike '*-Apps can not be used*'
+        }
+
+        It 'refuses -AppRemovalTarget CurrentUser with a config for another user' {
+            $config = New-Config $telemetry '{ "Name": "UserSelectionIndex", "Value": 1 }, { "Name": "OtherUsername", "Value": "alice" }' '"One.App"'
+
+            $run = Invoke-Main @{ AppRemovalTarget = 'CurrentUser'; Config = $config; Silent = $true }
+
+            $run.ExitCode | Should -Be 1
+            $run.Calls | Should -HaveCount 0
+            $run.Text | Should -BeLike "*changes target user 'alice'*'CurrentUser'*"
+        }
+
+        It 'limits RemoveGamingApps to the user in the config, and refuses it with -Sysprep' {
+            $config = New-Config '{ "Name": "RemoveGamingApps", "Value": true }' '{ "Name": "UserSelectionIndex", "Value": 1 }, { "Name": "OtherUsername", "Value": "bob" }, { "Name": "AppRemovalScopeIndex", "Value": 2 }'
+
+            $run = Invoke-Main @{ Config = $config; Silent = $true }
+            $sysprep = Invoke-Main @{ Config = $config; Sysprep = $true; Silent = $true }
+
+            $run.ExitCode | Should -Be 0
+            $run.Text | Should -BeLike "*removing '' for 'bob'*"
+            $sysprep.ExitCode | Should -Be 1
+            $sysprep.Calls | Should -HaveCount 0
+        }
+
+        It 'removes <Expected> for -RemoveApps without -Apps and a config <Case>' -ForEach @(
+            @{ Case = 'with apps'; Apps = '"One.App"'; Expected = 'One.App' }
+            @{ Case = 'without apps'; Apps = ''; Expected = 'Default' }
+        ) {
+            $run = Invoke-Main @{ RemoveApps = $true; Config = (New-Config $telemetry '' $Apps); Silent = $true }
+
+            $run.ExitCode | Should -Be 0
+            $run.Text | Should -BeLike "*removing '$Expected' for ''*"
         }
     }
 
@@ -436,6 +573,16 @@ $script:Features.NewerTweak.MinVersion = 26200
 
             $run.Calls | Should -Be 'read', 'apply DisableTelemetry', 'explorer', 'key'
             $run.Text | Should -BeLike '*Custom Mode*NewerTweak*will make the following changes*'
+        }
+
+        It 'exits before the confirmation when only deployment settings are left' {
+            $run = Invoke-Main @{ Config = (New-Config $newer '{ "Name": "RestartExplorer", "Value": false }') }
+
+            $run.ExitCode | Should -Be 1
+            $run.Calls | Should -Be 'key'
+            $run.Text | Should -BeLike '*NewerTweak*There are no changes to apply*'
+            # Only the import warns about its own tweaks
+            $run.Text | Should -Not -BeLike '*Skipping changes*'
         }
 
         It 'does not apply anything when only deployment settings are left' {

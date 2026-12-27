@@ -1,7 +1,9 @@
 # The functions that Features.json can name in ApplyFunction and UndoFunction, for work that a
 # registry file or a fixed RemoveApps list cannot express. Each one takes no parameters, reads its
-# target from $script:Params, writes its own progress header and returns $true on success. A function
-# may throw, for example when the target profile cannot be found; the caller reports that as a failure.
+# target from $script:Params and returns $true on success. Each one writes its own progress header,
+# unless a registry import already does: RegistryKey for ApplyFunction, RegistryUndoKey for
+# UndoFunction. A function may throw, for example when the target profile cannot be found; the caller
+# reports that as a failure.
 
 <#
     .SYNOPSIS
@@ -58,6 +60,10 @@ function Write-FeatureHeader {
 <#
     .SYNOPSIS
         Applies RemoveApps: removes the apps selected through the Apps parameter.
+
+    .DESCRIPTION
+        Leaves out the apps that another selected feature removes for all users, so that no app is
+        removed for two different targets in one run.
 #>
 function Remove-UserSelectedApps {
     $applyText = Get-Translation -Key 'RemoveApps' -Field 'ApplyText' -Section 'Features'
@@ -71,7 +77,15 @@ function Remove-UserSelectedApps {
         return $true
     }
 
-    Write-Host "$($appsList.Count) apps selected for removal"
+    $appsList = @(Get-UserScopedAppIds -AppIds $appsList -FeatureIds $script:Params.Keys)
+    $appCount = @(Get-UniqueAppIds $appsList).Count
+    if ($appCount -eq 0) {
+        Write-Host "The other selected changes already remove these apps for all users"
+    }
+    else {
+        Write-Host "$appCount $(if ($appCount -eq 1) { 'app' } else { 'apps' }) selected for removal"
+    }
+
     return (Remove-SelectedApps $appsList)
 }
 
@@ -87,12 +101,18 @@ function Remove-EdgeForcefully {
 <#
     .SYNOPSIS
         Applies DisableWidgets, before the widget packages in its RemoveApps list are removed.
+
+    .DESCRIPTION
+        Stops the processes that run from the folder of a widget package.
 #>
 function Stop-WidgetProcesses {
     Write-FeatureHeader -FeatureId 'DisableWidgets'
     # Stop widgets related processes before removing the app packages to prevent potential issues
     if (-not $script:Params.ContainsKey("WhatIf")) {
-        Get-Process *Widget* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        # Find them by package folder, because other programs can also have "Widget" in their name
+        $packagePattern = '\\WindowsApps\\(' + ((Get-WidgetsAppIds | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')_'
+        Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -match $packagePattern } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
     }
     return $true
 }

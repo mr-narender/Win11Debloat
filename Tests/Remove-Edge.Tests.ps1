@@ -1,7 +1,7 @@
 BeforeAll {
     $repoRoot = Join-Path $PSScriptRoot '..'
     foreach ($file in @(
-        'AppRemoval\Get-PrimaryAppId', 'AppRemoval\Remove-SelectedApps', 'AppRemoval\Remove-Edge', 'Helpers\Windows-BuildHelpers',
+        'AppRemoval\Get-PrimaryAppId', 'AppRemoval\Remove-SelectedApps', 'AppRemoval\Remove-Edge', 'Helpers\Windows-BuildHelpers', 'Helpers\Get-TweakAppRemovalSummary',
         'Helpers\Get-RebootFeatureLabels', 'Features\Backup-RegistryFeatureSelection', 'Features\Feature-Actions', 'Features\Invoke-Changes'
     )) {
         . (Join-Path $repoRoot "Scripts\$file.ps1")
@@ -11,6 +11,7 @@ BeforeAll {
     function Test-AppInWingetList { param($appId, $InstalledList) }
     function Reset-InstalledAppxNameCache {}
     function Get-FriendlyTargetUserName { 'all users' }
+    function Get-TargetUserForAppRemoval { 'AllUsers' }
     function Generate-AppsList { @('Microsoft.Edge', 'XPFFTQ037JWMHS') }
     function Get-Translation { param($Key, $Field, $Section, $FormatArgs) $Key }
 }

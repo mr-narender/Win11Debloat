@@ -508,9 +508,11 @@
       "RegistryKey": "Disable_Copilot.reg",
       "RegistryUndoKey": "Enable_Copilot.reg",
       "RemoveApps": [
+        "XP9CXNGPPJ97XX",
         "Microsoft.Copilot",
-        "XP9CXNGPPJ97XX"
+        "ARP\\Machine\\X86\\Microsoft Copilot"
       ],
+      "RemoveAppsForAllUsers": true,
       "MinVersion": 22621,
       "MaxVersion": null
     },
@@ -623,6 +625,7 @@
       "RemoveApps": [
         "Microsoft.BingSearch"
       ],
+      "RemoveAppsForAllUsers": true,
       "MinVersion": null,
       "MaxVersion": null
     },
@@ -896,6 +899,7 @@
         "MicrosoftWindows.Client.WebExperience",
         "Microsoft.WidgetsPlatformRuntime"
       ],
+      "RemoveAppsForAllUsers": true,
       "DisableWhenApplied": true,
       "MinVersion": null,
       "MaxVersion": null

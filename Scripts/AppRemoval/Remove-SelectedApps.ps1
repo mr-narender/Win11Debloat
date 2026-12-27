@@ -5,6 +5,10 @@
     .PARAMETER appsList
     An array of app package identifiers to remove (e.g. 'Microsoft.BingNews').
 
+    .PARAMETER targetUser
+    Target scope: "AllUsers", "CurrentUser", or a specific username. Defaults to the
+    selected app-removal target.
+
     .EXAMPLE
     Remove-SelectedApps @('Microsoft.BingNews', 'Microsoft.BingWeather')
 
@@ -16,7 +20,8 @@
 #>
 function Remove-SelectedApps {
     param (
-        $appslist
+        $appslist,
+        [string]$targetUser = (Get-TargetUserForAppRemoval)
     )
 
     # Handle each ID once. A repeated ID could be scheduled on the second attempt and still be
@@ -38,7 +43,9 @@ function Remove-SelectedApps {
     }
 
     $appCount = @($appsList).Count
-    $appIndex = 0
+    # Report progress per app, because an app can have several IDs
+    $uniqueAppCount = @(Get-UniqueAppIds $appsList).Count
+    $startedApps = @{}
 
     $unverifiedRemovals = @()
     $batchIssues = @{}
@@ -46,16 +53,16 @@ function Remove-SelectedApps {
     if (-not $script:WingetDeferredRemovals) { $script:WingetDeferredRemovals = @{} }
 
     # Most apps in a long list are usually not installed. Look up all packages once, so Remove-AppxApp can skip those.
-    $script:AppxRemovalPackageNames = if ($appCount -gt 5) { Get-AppxRemovalPackageNames } else { $null }
+    $script:AppxRemovalPackageNames = if ($appCount -gt 5) { Get-AppxRemovalPackageNames -targetUser $targetUser } else { $null }
 
     try {
         Foreach ($app in $appsList) {
             if ($script:CancelRequested) { return $false }
 
-            $appIndex++
+            $startedApps[(Get-PrimaryAppId $app)] = $true
 
-            if ($script:ApplySubStepCallback -and $appCount -gt 1) {
-                & $script:ApplySubStepCallback (Get-Translation -Key 'RemovingAppsSubStep' -FormatArgs @($appIndex, $appCount)) $appIndex $appCount
+            if ($script:ApplySubStepCallback -and $uniqueAppCount -gt 1) {
+                & $script:ApplySubStepCallback (Get-Translation -Key 'RemovingAppsSubStep' -FormatArgs @($startedApps.Count, $uniqueAppCount)) $startedApps.Count $uniqueAppCount
             }
 
             if ($script:WingetDeferredRemovals.ContainsKey($app)) {
@@ -72,7 +79,7 @@ function Remove-SelectedApps {
             if (-not $removalFunction) { continue }
 
             # The outcome is the last value, so stray output from the function is ignored.
-            $outcome = & $removalFunction -app $app | Select-Object -Last 1
+            $outcome = & $removalFunction -app $app -targetUser $targetUser | Select-Object -Last 1
             if (-not $outcome) { continue }
             if ($outcome.NeedsWinGetVerification) {
                 $unverifiedRemovals += $outcome
@@ -94,15 +101,17 @@ function Remove-SelectedApps {
             $postRemovalList = $null
             if ($script:WingetInstalled) {
                 Write-Host "Verifying app removal via WinGet..."
-                $postRemovalList = Get-WingetInstalledApps -TimeOut 10 -NonBlocking
+                $postRemovalList = Get-WingetInstalledApps -TimeOut 30 -NonBlocking
             }
             $fallbackResults = @{}
 
             # Without an inventory the command results above stand.
             if ($null -ne $postRemovalList) {
                 foreach ($removal in $unverifiedRemovals) {
-                    if (-not (Test-AppInWingetList -appId $removal.AppId -InstalledList $postRemovalList)) {
-                        if (-not $removal.Failed) { $batchIssues.Remove($removal.AppId) }
+                    if (-not ($removal.InstalledIds | Where-Object { Test-AppInWingetList -appId $_ -InstalledList $postRemovalList })) {
+                        # A shortened ID can hide the app, so the command result stands in that case.
+                        $mayBeShortened = $removal.InstalledIds | Where-Object { Test-AppInShortenedWingetId -appId $_ -InstalledList $postRemovalList }
+                        if (-not $removal.Failed -and -not $removal.AbsenceInconclusive -and -not $mayBeShortened) { $batchIssues.Remove($removal.AppId) }
                         continue
                     }
 
@@ -137,13 +146,18 @@ function Remove-SelectedApps {
 
 <#
     .SYNOPSIS
-    Lists the packages that Remove-AppxApp would find for the selected app-removal target.
+    Lists the packages that Remove-AppxApp would find for an app-removal target.
+
+    .PARAMETER targetUser
+    The same target that is passed to Remove-AppxApp.
 
     .OUTPUTS
     System.String[]. Installed package names and, for all users, provisioned package names.
     $null when a lookup failed or found nothing, so that no app is skipped.
 #>
 function Get-AppxRemovalPackageNames {
+    param([string]$targetUser)
+
     try {
         return (Invoke-NonBlocking -ScriptBlock {
             param($target)
@@ -157,7 +171,7 @@ function Get-AppxRemovalPackageNames {
                 $getPackageParams.User = $userAccount.Translate([System.Security.Principal.SecurityIdentifier]).Value
             }
             (Get-AppxPackage @getPackageParams).Name
-        } -ArgumentList (Get-TargetUserForAppRemoval))
+        } -ArgumentList $targetUser)
     }
     catch {
         Write-Verbose "Unable to look up all packages at once, checking each app separately: $_"
@@ -181,17 +195,22 @@ function Get-AppxRemovalPackageNames {
     .PARAMETER CommandFailed
     The command reported an error that matters only if verification is unavailable.
 
+    .PARAMETER AbsenceInconclusive
+    The app can still be installed when the WinGet app list does not contain it, so the command
+    result stands in that case.
+
     .OUTPUTS
-    PSCustomObject. A removal function may also set DisplayName, the name used when the app is
-    still installed, and FallbackFunction, a function to run in that case. The fallback returns
-    $true when it removed the app.
+    PSCustomObject. A removal function may also set InstalledIds, the IDs that show in the WinGet app
+    list that the app is still installed, DisplayName, the name used in that case, and
+    FallbackFunction, a function to run in that case. The fallback returns $true when it removed the app.
 #>
 function New-AppRemovalOutcome {
     param(
         [string]$AppId,
         [bool]$Failed,
         [bool]$NeedsWinGetVerification,
-        [bool]$CommandFailed
+        [bool]$CommandFailed,
+        [bool]$AbsenceInconclusive
     )
 
     return [PSCustomObject]@{
@@ -199,6 +218,8 @@ function New-AppRemovalOutcome {
         Failed = $Failed
         NeedsWinGetVerification = $NeedsWinGetVerification
         CommandFailed = $CommandFailed
+        AbsenceInconclusive = $AbsenceInconclusive
+        InstalledIds = @($AppId)
         DisplayName = $AppId
         FallbackFunction = $null
     }
@@ -207,6 +228,12 @@ function New-AppRemovalOutcome {
 <#
     .SYNOPSIS
     Uninstalls an app via WinGet and/or schedules its removal.
+
+    .DESCRIPTION
+    WinGet can only uninstall for the account that runs it. The uninstall is scheduled for the next
+    sign-in of the targeted users when another user is targeted, when WinGet refuses to uninstall a
+    user-scope app as administrator, and when -User or -Sysprep is used.
+    Nothing is scheduled when the run was cancelled during the uninstall.
 
     .PARAMETER app
     The WinGet package ID to uninstall (e.g. 'Microsoft.BingNews').
@@ -218,96 +245,122 @@ function New-AppRemovalOutcome {
     .PARAMETER DeferredOperations
     Extra registry operations for each profile when the uninstall is deferred.
 
+    .PARAMETER SkipScheduling
+    Skip the sign-in uninstall when another ID handles it for the same installation.
+
+    .PARAMETER targetUser
+    Target scope: "AllUsers", "CurrentUser", or a specific username. Defaults to the
+    selected app-removal target.
+
     .OUTPUTS
     PSCustomObject. See New-AppRemovalOutcome. Failed is set when required RunOnce scheduling
-    failed, or when the uninstall command threw in User or Sysprep mode. The app needs
-    verification unless its uninstall was deferred.
+    failed, or when the uninstall command threw while -User or -Sysprep is used. The app needs
+    verification unless its uninstall was deferred or another user is targeted.
 #>
 function Remove-WinGetApp {
     param(
         [string]$app,
         [int]$TimeoutSeconds = 120,
-        [object[]]$DeferredOperations = @()
+        [object[]]$DeferredOperations = @(),
+        [switch]$SkipScheduling,
+        [string]$targetUser = (Get-TargetUserForAppRemoval)
     )
 
-    if (-not $script:WingetInstalled) {
+    $runOnceTarget = Get-RunOnceWingetTarget -targetUser $targetUser
+    $targetsOtherProfile = $runOnceTarget.IsOtherUser -or $script:Params.ContainsKey('User') -or $script:Params.ContainsKey('Sysprep')
+
+    if (-not $script:WingetInstalled -and -not $targetsOtherProfile) {
         Write-Error "WinGet is either not installed or is outdated; $app could not be removed"
-        return (New-AppRemovalOutcome -AppId $app -Failed $true -NeedsWinGetVerification $true)
+        return (New-AppRemovalOutcome -AppId $app -NeedsWinGetVerification $true -CommandFailed $true)
     }
 
-    $targetsOtherProfile = $script:Params.ContainsKey('User') -or $script:Params.ContainsKey('Sysprep')
     $uninstallCommandSucceeded = $true
     $exitCode = $null
     $userScopeBlocked = $false
+    $sourceFailed = $false
+    $isStoreApp = $app -match '^(9[0-9A-Z]{11}|XP[0-9A-Z]{12})$'
+    if ($script:WingetInstalled -and -not $runOnceTarget.IsOtherUser) {
+        try {
+            $uninstallResult = Invoke-NonBlocking -ScriptBlock {
+                param($appId)
+                $output = @(& winget uninstall --accept-source-agreements --disable-interactivity --id $appId 2>&1)
+                return [PSCustomObject]@{
+                    ExitCode = $LASTEXITCODE
+                    Output = $output
+                }
+            } -ArgumentList $app -TimeoutSeconds $TimeoutSeconds
+            Write-WinGetUninstallOutput -Output $(if ($uninstallResult) { $uninstallResult.Output } else { $null })
+            $exitCode = if ($uninstallResult) { $uninstallResult.ExitCode } else { 'unknown' }
+            Write-Verbose "WinGet uninstall for $app returned exit code $exitCode."
+
+            # WinGet reports APPINSTALLER_CLI_ERROR_ADMIN_CONTEXT_ACTION_PROHIBITED (0x8A15007D).
+            # Keep the English message check as a fallback for clients that don't return the specific code.
+            $userScopeBlocked = ([string]$exitCode -eq '-1978335107') -or ([string]$exitCode -match '^0x0?8A15007D$') -or
+                @($uninstallResult.Output) -match 'package installed for user scope cannot be uninstalled when running with administrator privileges'
+
+            # WinGet reports every uninstaller exit code except 0 as a failure, also the ones that mean success for Edge
+            # and Copilot: APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED (0x8A150030). Its message is translated,
+            # but always ends with the exit code of the uninstaller.
+            if ($exitCode -eq -1978335184 -and "$(@($uninstallResult.Output) -match ':\s*\d+\s*$' | Select-Object -Last 1)" -match '(\d+)\s*$' -and
+                (Test-ChromiumUninstallSuccess $Matches[1])) { $exitCode = 0 }
+
+            # When WinGet cannot search a source, it only prints a warning and does not find the app.
+            # The warning ends with the name of the source in every language. Only local IDs contain a
+            # backslash, and WinGet finds those without a source.
+            $sourceName = if ($isStoreApp) { 'msstore' } else { 'winget' }
+            $sourceFailed = $app -notlike '*\*' -and [bool](@($uninstallResult.Output) -match "\W$sourceName\W?\s*$")
+        }
+        catch {
+            $uninstallCommandSucceeded = $false
+            if ($_.Exception.Message -like 'Operation timed out after *') {
+                Write-Error "WinGet uninstall for $app did not complete within $TimeoutSeconds seconds: $_"
+            }
+            else {
+                Write-Verbose "WinGet uninstall for $app failed: $_"
+            }
+        }
+    }
+
+    # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND (0x8A150014)
+    $notFound = $exitCode -eq -1978335212
+
+    $deferred = $false
     $scheduleSucceeded = $true
-    $runOnceTarget = $null
-    try {
-        $uninstallResult = Invoke-NonBlocking -ScriptBlock {
-            param($appId)
-            $output = @(& winget uninstall --accept-source-agreements --disable-interactivity --id $appId 2>&1)
-            return [PSCustomObject]@{
-                ExitCode = $LASTEXITCODE
-                Output = $output
-            }
-        } -ArgumentList $app -TimeoutSeconds $TimeoutSeconds
-        Write-WinGetUninstallOutput -Output $(if ($uninstallResult) { $uninstallResult.Output } else { $null })
-        $exitCode = if ($uninstallResult) { $uninstallResult.ExitCode } else { 'unknown' }
-        Write-Verbose "WinGet uninstall for $app returned exit code $exitCode."
-
-        # WinGet reports APPINSTALLER_CLI_ERROR_ADMIN_CONTEXT_ACTION_PROHIBITED (0x8A15007D).
-        # Keep the English message check as a fallback for clients that don't return the specific code.
-        $userScopeBlocked = ([string]$exitCode -eq '-1978335107') -or ([string]$exitCode -match '^0x0?8A15007D$')
+    if (-not $SkipScheduling -and -not $script:CancelRequested -and ($userScopeBlocked -or $targetsOtherProfile)) {
         if (-not $userScopeBlocked) {
-            $userScopeBlocked = @($uninstallResult.Output | Where-Object {
-                $null -ne $_ -and $_.ToString() -match 'package installed for user scope cannot be uninstalled when running with administrator privileges'
-            }).Count -gt 0
+            $targetDescription = if ($runOnceTarget.AllUsers) { 'all users' } else { "user $($runOnceTarget.UserName)" }
+            Write-Host "Adding RunOnce uninstall for $app for $targetDescription..."
         }
-        if ($userScopeBlocked) {
-            $scheduleSucceeded = $false
-            $runOnceTarget = Get-RunOnceWingetTarget
-            $targetUserName = $runOnceTarget.UserName
 
+        try {
             $scheduleSucceeded = Set-RunOnceWingetTask -appId $app -Target $runOnceTarget -DeferredOperations $DeferredOperations
-            if ($scheduleSucceeded) {
-                if (-not $script:WingetDeferredRemovals) { $script:WingetDeferredRemovals = @{} }
-                $script:WingetDeferredRemovals[$app] = $targetUserName
-                if ($runOnceTarget.AllUsers) {
-                    Write-Host (Get-Translation -Key 'WingetAllUsersUninstallDeferred' -FormatArgs @($app)) -ForegroundColor Yellow
-                }
-                else {
-                    Write-Host (Get-Translation -Key 'WingetUserScopeUninstallDeferred' -FormatArgs @($app, $targetUserName)) -ForegroundColor Yellow
-                }
-            }
         }
-    }
-    catch {
-        $uninstallCommandSucceeded = $false
-        if ($_.Exception.Message -like 'Operation timed out after *') {
-            Write-Error "WinGet uninstall for $app did not complete within $TimeoutSeconds seconds: $_"
+        catch {
+            $scheduleSucceeded = $false
+            Write-Warning "Failed to schedule the uninstall of ${app}: $_"
         }
-        else {
-            Write-Verbose "WinGet uninstall for $app failed: $_"
-        }
-    }
 
-    if (-not $userScopeBlocked -and $targetsOtherProfile) {
-        $runOnceTarget = Get-RunOnceWingetTarget
-        $targetDescription = if ($runOnceTarget.AllUsers) { 'all users' }
-            elseif ($script:Params.ContainsKey('Sysprep') -and -not $script:Params.ContainsKey('AppRemovalTarget')) { 'new users' }
-            else { "user $($runOnceTarget.UserName)" }
-        Write-Host "Adding RunOnce uninstall for $app for $targetDescription..."
-        $scheduleSucceeded = Set-RunOnceWingetTask -appId $app -Target $runOnceTarget -DeferredOperations $DeferredOperations
         if ($scheduleSucceeded) {
+            $deferred = $true
             if (-not $script:WingetDeferredRemovals) { $script:WingetDeferredRemovals = @{} }
-            $script:WingetDeferredRemovals[$app] = $runOnceTarget.UserName
+            $script:WingetDeferredRemovals[$app] = $targetUser
+
+            if ($userScopeBlocked -and $runOnceTarget.AllUsers) {
+                Write-Host (Get-Translation -Key 'WingetAllUsersUninstallDeferred' -FormatArgs @($app)) -ForegroundColor Yellow
+            }
+            elseif ($userScopeBlocked) {
+                Write-Host (Get-Translation -Key 'WingetUserScopeUninstallDeferred' -FormatArgs @($app, $runOnceTarget.UserName)) -ForegroundColor Yellow
+            }
         }
     }
 
     $failed = -not $scheduleSucceeded -or ($targetsOtherProfile -and -not $uninstallCommandSucceeded)
-    $deferred = $script:WingetDeferredRemovals -and $script:WingetDeferredRemovals.ContainsKey($app)
-    # "No installed package found" can also mean the Store source was unavailable.
-    $commandFailed = -not $uninstallCommandSucceeded -or $exitCode -notin @(0, -1978335212)
-    return (New-AppRemovalOutcome -AppId $app -Failed $failed -NeedsWinGetVerification (-not $deferred) -CommandFailed $commandFailed)
+    $commandFailed = -not $uninstallCommandSucceeded -or -not ($exitCode -eq 0 -or $notFound)
+    # The app list has the Store ID of an app only when WinGet installed it, so it cannot make up for a failed command.
+    $absenceInconclusive = $exitCode -ne 0 -and ($sourceFailed -or ($isStoreApp -and $commandFailed))
+    # The app list of this account says nothing about another user.
+    $needsVerification = -not $deferred -and -not $runOnceTarget.IsOtherUser
+    return (New-AppRemovalOutcome -AppId $app -Failed $failed -NeedsWinGetVerification $needsVerification -CommandFailed $commandFailed -AbsenceInconclusive $absenceInconclusive)
 }
 
 <#
@@ -337,8 +390,11 @@ function Write-WinGetUninstallOutput {
     Removes an app via Remove-AppxPackage / Remove-ProvisionedAppxPackage.
 
     .DESCRIPTION
+    Removes every package with the ID as a whole word in its name. Refuses a blank ID and an ID with
+    wildcard characters.
+
     During a batch with a package list from Get-AppxRemovalPackageNames, an app that is not in that
-    list counts as removed without another lookup. That list covers the selected app-removal target.
+    list counts as removed without another lookup. That list covers the same app-removal target.
 
     .PARAMETER app
     The package identifier to remove (e.g. 'Clipchamp.Clipchamp').
@@ -356,14 +412,14 @@ function Remove-AppxApp {
         [string]$targetUser = (Get-TargetUserForAppRemoval)
     )
 
-    # The ID is matched as '*ID*', so a blank or wildcard ID would remove every package.
+    # The ID is searched as '*ID*', so a blank or wildcard ID would remove every package.
     if ([string]::IsNullOrWhiteSpace($app) -or [WildcardPattern]::ContainsWildcardCharacters($app)) {
         Write-Error "Unable to remove '$app' via Appx: the app ID is blank or contains wildcard characters."
         return (New-AppRemovalOutcome -AppId $app -Failed $true)
     }
 
-    $appPattern = '*' + $app + '*'
-    if ($script:AppxRemovalPackageNames -and -not ($script:AppxRemovalPackageNames -like $appPattern)) {
+    $idPattern = Get-AppIdPattern $app
+    if ($script:AppxRemovalPackageNames -and -not ($script:AppxRemovalPackageNames -match $idPattern)) {
         return (New-AppRemovalOutcome -AppId $app)
     }
 
@@ -371,12 +427,12 @@ function Remove-AppxApp {
 
     try {
         $removalResult = Invoke-NonBlocking -ScriptBlock {
-            param($pattern, $target, $isWindows10)
+            param($appId, $idPattern, $target, $isWindows10)
 
             $removalErrors = @()
             $ignoredRemovalMessages = [System.Collections.Generic.List[string]]::new()
             $verificationWarnings = [System.Collections.Generic.List[string]]::new()
-            $getPackageParams = @{ Name = $pattern; ErrorAction = 'Continue'; ErrorVariable = '+removalErrors' }
+            $getPackageParams = @{ Name = "*$appId*"; ErrorAction = 'Continue'; ErrorVariable = '+removalErrors' }
             $removePackageParams = @{ ErrorAction = 'Stop' }
 
             # Windows 10 can report file-not-found after successfully removing an Appx package.
@@ -423,7 +479,8 @@ function Remove-AppxApp {
                 }
             }
 
-            foreach ($package in @(Get-AppxPackage @getPackageParams)) {
+            # The name search also finds other apps that contain the ID, such as preview versions.
+            foreach ($package in @(Get-AppxPackage @getPackageParams | Where-Object { $_.PackageFullName -match $idPattern })) {
                 $removePackageParams.Package = $package.PackageFullName
                 try {
                     $null = Remove-AppxPackage @removePackageParams
@@ -439,7 +496,7 @@ function Remove-AppxApp {
             }
 
             if ($target -eq 'AllUsers') {
-                $provisionedPackages = @(Get-AppxProvisionedPackage -Online -ErrorAction Continue -ErrorVariable +removalErrors | Where-Object { $_.PackageName -like $pattern })
+                $provisionedPackages = @(Get-AppxProvisionedPackage -Online -ErrorAction Continue -ErrorVariable +removalErrors | Where-Object { $_.PackageName -match $idPattern })
                 foreach ($package in $provisionedPackages) {
                     try {
                         $null = Remove-ProvisionedAppxPackage -Online -AllUsers -PackageName $package.PackageName -ErrorAction Stop
@@ -460,7 +517,7 @@ function Remove-AppxApp {
                 IgnoredRemovalMessages = $ignoredRemovalMessages.ToArray()
                 VerificationWarnings = $verificationWarnings.ToArray()
             }
-        } -ArgumentList @($appPattern, $targetUser, $isWindows10)
+        } -ArgumentList @($app, $idPattern, $targetUser, $isWindows10)
     }
     catch {
         Write-Error "Unable to remove $app via Appx: $_"
@@ -483,7 +540,7 @@ function Remove-AppxApp {
     Lists the only functions that Apps.json may name in RemovalFunction.
 
     .DESCRIPTION
-    Each one accepts the package identifier as -app and returns a New-AppRemovalOutcome result.
+    Each one accepts the package identifier as -app and the target scope as -targetUser, and returns a New-AppRemovalOutcome result.
 #>
 function Get-AppRemovalFunctionNames {
     return @(
@@ -491,6 +548,7 @@ function Get-AppRemovalFunctionNames {
         'Remove-WinGetApp'
         'Remove-OneDrive'
         'Remove-Edge'
+        'Remove-Copilot'
     )
 }
 
@@ -513,8 +571,7 @@ function Get-AppRemovalFunction {
 
     if (-not $script:AppRemovalFunctionCache) {
         $script:AppRemovalFunctionCache = @{}
-        # DisableCopilot also removes the older Copilot package, which is not in Apps.json. Report both as one app.
-        $script:AppRemovalAliases = @{ 'Microsoft.Copilot' = 'XP9CXNGPPJ97XX' }
+        $script:AppRemovalAliases = @{}
         try {
             if (Test-Path $script:AppsListFilePath) {
                 $appsJson = Get-Content -Path $script:AppsListFilePath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -551,46 +608,25 @@ function Get-AppRemovalFunction {
 
 <#
     .SYNOPSIS
-    Resolves the user scope for deferred WinGet uninstall tasks.
+    Resolves for which user a WinGet uninstall has to run.
 
-    .DESCRIPTION
-    Uses the selected app-removal target and launch parameters to determine
-    whether tasks apply to all users or a single user, including the Default profile.
+    .PARAMETER targetUser
+    Target scope: "AllUsers", "CurrentUser", or a specific username. Defaults to the
+    selected app-removal target.
 
     .OUTPUTS
-    System.Management.Automation.PSCustomObject. AllUsers (Boolean) indicates
-    whether to schedule for all users. UserName (String) identifies the target
-    account or Default profile when AllUsers is false.
+    System.Management.Automation.PSCustomObject. AllUsers (Boolean) is set when all
+    users are targeted. Otherwise UserName (String) is the target account, and IsOtherUser
+    (Boolean) tells whether that is another account than the one running this script.
 #>
 function Get-RunOnceWingetTarget {
-    $appRemovalTarget = Get-TargetUserForAppRemoval
-    $hasExplicitAppRemovalTarget = $script:Params.ContainsKey('AppRemovalTarget')
-    $allUsers = $appRemovalTarget -eq 'AllUsers' -and (
-        $hasExplicitAppRemovalTarget -or
-        -not ($script:Params.ContainsKey('User') -or $script:Params.ContainsKey('Sysprep'))
-    )
+    param([string]$targetUser = (Get-TargetUserForAppRemoval))
 
-    $userName = if ($allUsers) {
-        Get-UserName
-    }
-    elseif ($hasExplicitAppRemovalTarget) {
-        if ($appRemovalTarget -ieq 'CurrentUser' -or $appRemovalTarget -ieq 'AllUsers') {
-            Get-UserName
-        }
-        else {
-            $appRemovalTarget
-        }
-    }
-    elseif ($script:Params.ContainsKey('Sysprep')) {
-        'Default'
-    }
-    else {
-        Get-UserName
-    }
-
+    $namesUser = $targetUser -notin 'AllUsers', 'CurrentUser'
     return [PSCustomObject]@{
-        AllUsers = [bool]$allUsers
-        UserName = [string]$userName
+        AllUsers = $targetUser -eq 'AllUsers'
+        UserName = if ($namesUser) { $targetUser } else { Get-UserName }
+        IsOtherUser = $namesUser -and (Resolve-UserSid -UserName $targetUser) -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     }
 }
 
@@ -601,12 +637,12 @@ function Get-RunOnceWingetTarget {
     .DESCRIPTION
     Lists resolvable accounts with non-special profiles containing NTUSER.DAT.
     Includes Default so the task also applies to profiles created later.
-    Profiles whose SIDs cannot be resolved are skipped with a warning and mark
-    the result incomplete.
+    Profiles that cannot be read or whose SIDs cannot be resolved are skipped with a
+    warning and mark the result incomplete.
 
     .OUTPUTS
     System.Management.Automation.PSCustomObject. UserNames contains account names
-    and Default. Success is false if enumeration or any SID translation fails.
+    and Default. Success is false if enumeration, reading a profile or any SID translation fails.
 #>
 function Get-RunOnceWingetTargetUserNames {
     $targetUsers = New-Object 'System.Collections.Generic.List[string]'
@@ -620,20 +656,19 @@ function Get-RunOnceWingetTargetUserNames {
                 continue
             }
 
-            $hivePath = Join-Path $userProfile.LocalPath 'NTUSER.DAT'
-            if (-not (Test-Path -LiteralPath $hivePath)) { continue }
-
             $sid = [string]$userProfile.SID
             if ($seenSids.ContainsKey($sid)) { continue }
 
             try {
+                # Stop on errors, so that a profile that cannot be read is not skipped silently.
+                if (-not (Test-Path -LiteralPath (Join-Path $userProfile.LocalPath 'NTUSER.DAT') -ErrorAction Stop)) { continue }
                 $accountName = ([System.Security.Principal.SecurityIdentifier]$sid).Translate(
                     [System.Security.Principal.NTAccount]
                 ).Value
             }
             catch {
                 $allSucceeded = $false
-                Write-Warning "The deferred AllUsers WinGet uninstall may be incomplete: unable to resolve account name for profile SID '$sid'. This profile will not be scheduled. $_"
+                Write-Warning "The deferred AllUsers WinGet uninstall may be incomplete: unable to read the profile or resolve the account name for SID '$sid'. This profile will not be scheduled. $_"
                 continue
             }
 
