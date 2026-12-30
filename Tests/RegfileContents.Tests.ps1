@@ -153,7 +153,9 @@ Describe 'Registry file contents' {
     It 'only deletes the values that apply sets in undo: <FeatureId>' -ForEach @(
         @{ FeatureId = 'DisableBraveBloat' }
         @{ FeatureId = 'DisableCloudSearch' }
+        @{ FeatureId = 'DisableEdgeAI' }
         @{ FeatureId = 'DisableModernStandbyNetworking' }
+        @{ FeatureId = 'DisableOfficeCopilot' }
         @{ FeatureId = 'DisableStartWebView2' }
     ) {
         $feature = $script:UndoableFeatures | Where-Object { $_.FeatureId -eq $FeatureId }

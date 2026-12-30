@@ -523,6 +523,14 @@
       "MaxVersion": null
     },
     {
+      "FeatureId": "DisableOfficeCopilot",
+      "Category": "AI",
+      "RegistryKey": "Disable_Office_Copilot.reg",
+      "RegistryUndoKey": "Enable_Office_Copilot.reg",
+      "MinVersion": null,
+      "MaxVersion": null
+    },
+    {
       "FeatureId": "DisableRecall",
       "Category": "AI",
       "RegistryKey": "Disable_AI_Recall.reg",
@@ -746,8 +754,16 @@
       "FeatureId": "DisableStickyKeys",
       "Category": "Keyboard & Mouse",
       "Priority": 2,
-      "RegistryKey": "Disable_Sticky_Keys_Shortcut.reg",
-      "RegistryUndoKey": "Enable_Sticky_Keys_Shortcut.reg",
+      "RegistryValues": [
+        {
+          "Path": "HKEY_CURRENT_USER\\Control Panel\\Accessibility\\StickyKeys",
+          "Name": "Flags"
+        }
+      ],
+      "RegistryKey": null,
+      "RegistryUndoKey": null,
+      "ApplyFunction": "Disable-StickyKeysShortcut",
+      "UndoFunction": "Enable-StickyKeysShortcut",
       "RequiresReboot": true,
       "MinVersion": 26100,
       "MaxVersion": null

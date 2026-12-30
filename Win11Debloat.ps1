@@ -72,6 +72,7 @@ param (
     [switch]$HideStartUserInformation,
     [switch]$DisableStartWebView2,
     [switch]$DisableCopilot,
+    [switch]$DisableOfficeCopilot,
     [switch]$DisableRecall,
     [switch]$DisableClickToDo, # Deprecated: now part of DisableRecall
     [switch]$DisableAISvcAutoStart,
@@ -453,7 +454,7 @@ if (-not $script:WingetInstalled) {
 . "$PSScriptRoot/Scripts/CLI/Write-CliHeader.ps1"
 
 # Features functions
-. "$PSScriptRoot/Scripts/Features/NumLock.ps1"
+. "$PSScriptRoot/Scripts/Features/KeyboardFlags.ps1"
 . "$PSScriptRoot/Scripts/Features/Get-CurrentTweakState.ps1"
 . "$PSScriptRoot/Scripts/Features/Feature-Actions.ps1"
 . "$PSScriptRoot/Scripts/Features/Invoke-Changes.ps1"
