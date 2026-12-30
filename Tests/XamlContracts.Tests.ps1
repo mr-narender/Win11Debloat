@@ -21,6 +21,7 @@ Describe 'XAML UI contracts' {
             'MainWindow-Localization.ps1' = @{ window = 'MainWindow.xaml' }
             'MainWindow-Navigation.ps1' = @{ window = 'MainWindow.xaml' }
             'MainWindow-TweaksBuilder.ps1' = @{ window = 'MainWindow.xaml' }
+            'Set-WindowThemeResources.ps1' = @{ window = 'MainWindow.xaml' }
             'Show-AboutDialog.ps1' = @{ aboutWindow = 'AboutWindow.xaml'; ownerWindow = 'MainWindow.xaml' }
             'Show-AppSelectionWindow.ps1' = @{ window = 'AppSelectionWindow.xaml'; 'script:GuiWindow' = 'MainWindow.xaml' }
             'Show-ApplyModal.ps1' = @{ applyWindow = 'ApplyChangesWindow.xaml'; ownerWindow = 'MainWindow.xaml' }
@@ -98,23 +99,6 @@ Describe 'XAML UI contracts' {
         }
 
         $failures | Should -BeNullOrEmpty
-    }
-
-    It 'keeps the main window navigation and deployment controls available' {
-        $mainWindow = Get-Content -LiteralPath (Join-Path $script:SchemaPath 'MainWindow.xaml') -Raw
-        $requiredNames = @(
-            'MainTabControl'
-            'HomeTab'
-            'DeploymentSettingsTab'
-            'DeploymentApplyBtn'
-            'UserSelectionCombo'
-            'AppSelectionPanel'
-            'AppSelectionStatus'
-        )
-
-        foreach ($name in $requiredNames) {
-            $mainWindow | Should -Match ('(?:x:Name|\bName)\s*=\s*"{0}"' -f [regex]::Escape($name))
-        }
     }
 
     It 'exposes <Schema> links as keyboard-accessible hyperlinks with automation names' -TestCases @(

@@ -11,7 +11,7 @@
 
     .PARAMETER Mapping
         A control mapping with Type and either FeatureId or GroupId and Values. Group values
-        contain FeatureIds and fallback Label text.
+        contain FeatureIds.
 
     .PARAMETER Features
         The feature definitions keyed by FeatureId. Defaults to $script:Features.
@@ -30,7 +30,7 @@ function Get-TweakControlText {
         $label = Get-Translation -Key $Mapping.GroupId -Field 'Label' -Section 'UiGroups'
         $tooltip = Get-Translation -Key $Mapping.GroupId -Field 'ToolTip' -Section 'UiGroups'
         $options += @($Mapping.Values | ForEach-Object {
-            Get-GroupValueTranslation -GroupId $Mapping.GroupId -FeatureId $_.FeatureIds[0] -FallbackLabel $_.Label
+            Get-GroupValueTranslation -GroupId $Mapping.GroupId -FeatureId $_.FeatureIds[0]
         })
     }
     else {
@@ -66,10 +66,30 @@ function Update-FeatureLabelLookup {
     $script:UndoFeatureLabelLookup = @{}
     foreach ($feature in $Features) {
         $script:FeatureLabelLookup[$feature.FeatureId] = Get-Translation -Key $feature.FeatureId -Field 'Label' -Section 'Features'
-        if ($feature.UndoLabel) {
-            $script:UndoFeatureLabelLookup[$feature.FeatureId] = Get-Translation -Key $feature.FeatureId -Field 'UndoLabel' -Section 'Features'
-        }
+        $script:UndoFeatureLabelLookup[$feature.FeatureId] = Get-Translation -Key $feature.FeatureId -Field 'UndoLabel' -Section 'Features'
     }
+}
+
+<#
+    .SYNOPSIS
+        Returns the column with the fewest category cards, for the next card.
+
+    .DESCRIPTION
+        Cards placed below another card do not count, so they never move other categories to a
+        different column. The first column wins a tie.
+
+    .PARAMETER Columns
+        The column panels to choose from, from left to right.
+
+    .OUTPUTS
+        System.Windows.Controls.StackPanel. The column for the next card.
+#>
+function Get-ShortestTweakColumn {
+    param([object[]]$Columns)
+
+    return $Columns |
+        Sort-Object @{Expression = { @($_.Children | Where-Object { $_.Tag -ne 'AttachedCategory' }).Count }; Ascending = $true }, @{Expression = { $Columns.IndexOf($_) }; Ascending = $true } |
+        Select-Object -First 1
 }
 
 <#
@@ -91,7 +111,7 @@ function New-DynamicTweakControls {
         [int]$WinVersion
     )
 
-    $featuresJson = Import-JsonFile -filePath $script:FeaturesFilePath -expectedVersion "1.0"
+    $featuresJson = Import-JsonFile -filePath $script:FeaturesFilePath
 
     if (-not $featuresJson) {
         throw "Unable to load Features.json file. The GUI cannot continue without feature definitions."
@@ -231,7 +251,8 @@ function New-DynamicTweakControls {
             Creates and maps a localized control for an individual feature.
 
         .PARAMETER Feature
-            The feature definition to display.
+            The feature definition to display. Its PresetCategoryIds are stored in the control
+            mapping so that other category presets can also select the feature.
 
         .PARAMETER Parent
             The category panel that receives the generated control.
@@ -240,11 +261,11 @@ function New-DynamicTweakControls {
             The category identifier stored in the control mapping.
     #>
     function Add-FeatureTweakControl($feature, $parent, $categoryId) {
-        $mapping = @{ Type = 'feature'; FeatureId = $feature.FeatureId; CategoryId = $categoryId }
+        $mapping = @{ Type = 'feature'; FeatureId = $feature.FeatureId; CategoryId = $categoryId; PresetCategoryIds = @($feature.PresetCategoryIds | Where-Object { $_ }) }
         $text = Get-TweakControlText -Mapping $mapping -Features $featureMap
         $controlName = ("Feature_{0}_Combo" -f $feature.FeatureId) -replace '[^a-zA-Z0-9_]', ''
         $control = New-LabeledCombo -parent $parent -labelText $text.Label -comboName $controlName -items $text.Options
-        if ($feature.ToolTip -or $feature.DisableWhenApplied -eq $true) {
+        if ($text.ToolTip -and $text.ToolTip -ne $feature.FeatureId) {
             Set-TweakControlToolTip -control $control -tooltipText $text.ToolTip -ShowOnDisabled
         }
         $script:UiControlMappings[$controlName] = $mapping
@@ -289,12 +310,14 @@ function New-DynamicTweakControls {
 
         if ($script:CategoryCardMap.ContainsKey($categoryName)) { return $script:CategoryCardMap[$categoryName] }
 
-        # Create a new card Border + StackPanel and add to shortest column
-        $target = $columns | Sort-Object @{Expression = { $_.Children.Count }; Ascending = $true }, @{Expression = { $columns.IndexOf($_) }; Ascending = $true } | Select-Object -First 1
+        # A PlaceBelow category goes directly below that card, or takes a normal spot if the card is not shown
+        $cardAbove = if ($categoryObj.PlaceBelow -and $script:CategoryCardMap.ContainsKey($categoryObj.PlaceBelow)) {
+            $script:CategoryCardMap[$categoryObj.PlaceBelow].Parent
+        }
 
         $border = New-Object System.Windows.Controls.Border
         $border.Style = $Window.Resources['CategoryCardBorderStyle']
-        $border.Tag = 'DynamicCategory'
+        $border.Tag = if ($cardAbove) { 'AttachedCategory' } else { 'DynamicCategory' }
 
         $panel = New-Object System.Windows.Controls.StackPanel
         $safe = ($categoryName -replace '[^a-zA-Z0-9_]', '_')
@@ -340,7 +363,13 @@ function New-DynamicTweakControls {
         $panel.Children.Add($headerRow) | Out-Null
 
         $border.Child = $panel
-        $target.Children.Add($border) | Out-Null
+        if ($cardAbove) {
+            $target = $cardAbove.Parent
+            $target.Children.Insert($target.Children.IndexOf($cardAbove) + 1, $border)
+        }
+        else {
+            (Get-ShortestTweakColumn -Columns $columns).Children.Add($border) | Out-Null
+        }
 
         $script:CategoryCardMap[$categoryName] = $panel
         return $panel
@@ -353,33 +382,10 @@ function New-DynamicTweakControls {
     }
     foreach ($f in $featuresJson.Features) { if ($f.Category) { $categoriesPresent[$f.Category] = $true } }
 
-    # Create cards in the order defined in Features.json Categories (if present)
-    $orderedCategories = @()
-    if ($featuresJson.Categories) {
-        foreach ($c in $featuresJson.Categories) {
-            $categoryName = if ($c -is [string]) { $c } else { $c.Name }
-            if ($categoriesPresent.ContainsKey($categoryName)) {
-                # Store the full category object (or create one with default icon for string categories).
-                # A category without its own CategoryId falls back to its Name, same as before CategoryId existed.
-                $categoryObj = if ($c -is [string]) {
-                    @{Name = $c; CategoryId = $c; Icon = '&#xE712;' }
-                }
-                elseif (-not $c.CategoryId) {
-                    @{Name = $c.Name; CategoryId = $c.Name; Icon = $c.Icon }
-                }
-                else {
-                    $c
-                }
-                $orderedCategories += $categoryObj
-            }
-        }
-    }
-    else {
-        # For backward compatibility, create category objects from keys
-        foreach ($catName in $categoriesPresent.Keys) {
-            $orderedCategories += @{Name = $catName; CategoryId = $catName; Icon = '&#xE712;' }
-        }
-    }
+    # Create cards in the order defined in Features.json Categories.
+    $orderedCategories = @($featuresJson.Categories | Where-Object {
+        $categoriesPresent.ContainsKey($_.Name)
+    })
 
     # Build a FeatureId -> feature lookup for version filtering in groups
     $featureMap = @{}
@@ -482,7 +488,7 @@ function New-DynamicTweakControls {
                 $comboName = 'Group_{0}Combo' -f $group.GroupId
                 if (-not $panel) { $panel = Get-OrCreateCategoryCard -categoryObj $categoryObj }
                 $combo = New-LabeledCombo -parent $panel -labelText $text.Label -comboName $comboName -items $text.Options
-                if ($group.ToolTip) {
+                if ($text.ToolTip -and $text.ToolTip -ne $group.GroupId) {
                     Set-TweakControlToolTip -control $combo -tooltipText $text.ToolTip
                 }
                 $script:UiControlMappings[$comboName] = $mapping
@@ -498,16 +504,29 @@ function New-DynamicTweakControls {
     Update-FeatureLabelLookup -Features $featuresJson.Features
 }
 
+<#
+    .SYNOPSIS
+        Detects the current system state of every generated tweak control and records it
+        on the control (SystemState / SystemIndex), without changing what the user sees.
+
+    .DESCRIPTION
+        Collects the tweak-state probe that Show-MainWindow started at launch, and reuses its
+        results on later calls: restoring a registry backup cannot change what the probe
+        reports, and running it again would freeze the window. Registry values are always read
+        again. Call Reset-TweaksToSystemState to show the recorded state.
+
+    .PARAMETER Window
+        The window that owns the generated tweak controls.
+#>
 function Update-CurrentTweakSystemState {
     param(
-        [System.Windows.Window]$Window,
-        [bool]$ApplyToUi
+        [System.Windows.Window]$Window
     )
 
     if (-not $script:UiControlMappings) { return }
     if (-not $script:Features) { return }
 
-    $featuresJson = Import-JsonFile -filePath $script:FeaturesFilePath -expectedVersion "1.0"
+    $featuresJson = Import-JsonFile -filePath $script:FeaturesFilePath
     if (-not $featuresJson) { return }
 
     $groupMap = @{}
@@ -517,6 +536,130 @@ function Update-CurrentTweakSystemState {
         }
     }
 
+    if ($script:PendingTweakStateProbe) {
+        $script:TweakStateProbeResults = Receive-TweakStateProbe -Probe $script:PendingTweakStateProbe
+        $script:PendingTweakStateProbe = $null
+    }
+
+    Update-TweakControlSystemStates -Window $Window -GroupMap $groupMap -ProbeResults $script:TweakStateProbeResults
+}
+
+<#
+    .SYNOPSIS
+        Runs an action once the tweak-state probe started at launch has finished, without
+        holding up the first render of the window.
+
+    .DESCRIPTION
+        When the probe ($script:PendingTweakStateProbe) is absent or already finished, the
+        action runs immediately. Otherwise this returns at once so the window can render, and
+        a dispatcher timer runs the action when the probe completes. Until then, mouse input on
+        the blocked elements and all keyboard input except system keys are ignored, so nothing
+        can read or change tweak controls before their state is known. Input is restored just
+        before the action runs. Closing the window, or Stop-TweakStateWait, cancels the action.
+
+    .PARAMETER Window
+        The main window.
+
+    .PARAMETER BlockedElements
+        Elements that ignore mouse input while waiting.
+
+    .PARAMETER Action
+        The work to run once the probe has finished.
+#>
+function Invoke-AfterTweakStateProbe {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Window]$Window,
+        [System.Windows.UIElement[]]$BlockedElements = @(),
+        [Parameter(Mandatory)]
+        [scriptblock]$Action
+    )
+
+    Stop-TweakStateWait
+
+    if (Test-TweakStateProbeComplete -Probe $script:PendingTweakStateProbe) {
+        & $Action
+        return
+    }
+
+    $blocked = @(foreach ($element in $BlockedElements) {
+        if (-not $element) { continue }
+        @{ Element = $element; IsHitTestVisible = $element.IsHitTestVisible }
+        $element.IsHitTestVisible = $false
+    })
+
+    $timer = [System.Windows.Threading.DispatcherTimer]::new()
+    $timer.Interval = [TimeSpan]::FromMilliseconds(30)
+
+    $script:TweakStateWait = @{
+        Window  = $Window
+        Action  = $Action
+        Blocked = $blocked
+        Cursor  = $Window.Cursor
+        Timer   = $timer
+    }
+    $Window.Cursor = [System.Windows.Input.Cursors]::AppStarting
+
+    if (-not [object]::ReferenceEquals($script:TweakStateWaitKeyHandlerWindow, $Window)) {
+        $Window.Add_PreviewKeyDown({
+            param($source, $e)
+            if ($script:TweakStateWait -and $e.Key -ne [System.Windows.Input.Key]::System) { $e.Handled = $true }
+        })
+        $script:TweakStateWaitKeyHandlerWindow = $Window
+    }
+
+    $timer.Add_Tick({
+        $wait = $script:TweakStateWait
+        if (-not $wait) { return }
+        if (-not $wait.Window.IsVisible) {
+            Stop-TweakStateWait
+            return
+        }
+        if (-not (Test-TweakStateProbeComplete -Probe $script:PendingTweakStateProbe)) { return }
+
+        Stop-TweakStateWait
+        & $wait.Action
+    })
+    $timer.Start()
+}
+
+<#
+    .SYNOPSIS
+        Ends a wait started by Invoke-AfterTweakStateProbe without running its action, and
+        restores input and the cursor.
+#>
+function Stop-TweakStateWait {
+    $wait = $script:TweakStateWait
+    if (-not $wait) { return }
+
+    $script:TweakStateWait = $null
+    $wait.Timer.Stop()
+    foreach ($entry in $wait.Blocked) {
+        $entry.Element.IsHitTestVisible = $entry.IsHitTestVisible
+    }
+    $wait.Window.Cursor = $wait.Cursor
+}
+
+<#
+    .SYNOPSIS
+        Records the detected system state on every generated tweak control.
+
+    .PARAMETER Window
+        The window that owns the generated tweak controls.
+
+    .PARAMETER GroupMap
+        The UiGroups from Features.json keyed by GroupId.
+
+    .PARAMETER ProbeResults
+        Optional results from Receive-TweakStateProbe, passed on to the feature checks.
+#>
+function Update-TweakControlSystemStates {
+    param(
+        [System.Windows.Window]$Window,
+        [hashtable]$GroupMap,
+        [object]$ProbeResults
+    )
+
     foreach ($controlName in $script:UiControlMappings.Keys) {
         $control = $Window.FindName($controlName)
         if (-not $control) { continue }
@@ -524,46 +667,22 @@ function Update-CurrentTweakSystemState {
 
         if ($control -is [System.Windows.Controls.CheckBox] -and $mapping.Type -eq 'feature') {
             $applied = $false
-            try { $applied = [bool](Test-FeatureApplied -FeatureId $mapping.FeatureId) } catch {}
+            try { $applied = [bool](Test-FeatureApplied -FeatureId $mapping.FeatureId -ProbeResults $ProbeResults) } catch {}
             $featureObj = $script:Features[$mapping.FeatureId]
             $disableWhenApplied = $featureObj -and $featureObj.DisableWhenApplied -eq $true
             Add-Member -InputObject $control -MemberType NoteProperty -Name 'SystemState' -Value $applied -Force
             Add-Member -InputObject $control -MemberType NoteProperty -Name 'DisableWhenApplied' -Value $disableWhenApplied -Force
-
-            if ($ApplyToUi) {
-                $control.IsChecked = $applied
-                $control.IsEnabled = -not ($applied -and $disableWhenApplied)
-                Add-Member -InputObject $control -MemberType NoteProperty -Name 'InitialState' -Value $applied -Force
-            }
         }
         elseif ($control -is [System.Windows.Controls.ComboBox] -and $mapping.Type -eq 'group') {
             $groupId = $null
             if ($controlName -match '^Group_(.+)Combo$') { $groupId = $matches[1] }
             $activeIndex = 0
             if ($groupId -and $groupMap.ContainsKey($groupId)) {
-                try { $activeIndex = Get-CurrentGroupActiveIndex -Group $groupMap[$groupId] } catch {}
+                try { $activeIndex = Get-CurrentGroupActiveIndex -Group $groupMap[$groupId] -ProbeResults $ProbeResults } catch {}
             }
             Add-Member -InputObject $control -MemberType NoteProperty -Name 'SystemIndex' -Value $activeIndex -Force
-
-            if ($ApplyToUi) {
-                $control.SelectedIndex = $activeIndex
-                Add-Member -InputObject $control -MemberType NoteProperty -Name 'InitialIndex' -Value $activeIndex -Force
-            }
         }
     }
-}
-
-<#
-    .SYNOPSIS
-        Updates tweak controls to reflect the current system state.
-
-    .PARAMETER Window
-        The window that owns the generated tweak controls.
-#>
-function Set-CurrentTweakStateInUi {
-    param([System.Windows.Window]$Window)
-
-    Update-CurrentTweakSystemState -Window $Window -ApplyToUi:$true
 }
 
 function Reset-TweaksToSystemState {
@@ -636,11 +755,9 @@ function Update-TweaksResponsiveColumns {
         $cardsToMove = @($col2.Children) | Where-Object { $_ -is [System.Windows.UIElement] }
         $script:TweaksCardsMovedFromCol2 = @($cardsToMove)
         $col2.Children.Clear()
-        $targetColumns = @($col0, $col1)
         foreach ($card in $cardsToMove) {
-            $target = $targetColumns |
-                Sort-Object @{Expression = { $_.Children.Count }; Ascending = $true }, @{Expression = { $targetColumns.IndexOf($_) }; Ascending = $true } |
-                Select-Object -First 1
+            # An attached card stays in the column of the card before it
+            if ($card.Tag -ne 'AttachedCategory') { $target = Get-ShortestTweakColumn -Columns @($col0, $col1) }
             $target.Children.Add($card) | Out-Null
         }
         return
@@ -701,12 +818,38 @@ function Clear-TweakHighlights {
     }
 }
 
+<#
+    .SYNOPSIS
+        Checks whether a text contains the search text, ignoring case.
+
+    .DESCRIPTION
+        In Turkish, the lower case of 'I' is a dotless i. With Turkish regional settings, ToLower
+        therefore does not find 'Instagram' with 'instagram', and an ordinal comparison does not
+        find Turkish words with that letter. Finding the text in either way is enough.
+
+    .OUTPUTS
+        System.Boolean. Whether the text contains the search text.
+#>
+function Test-SearchMatch {
+    param([string]$Text, [string]$SearchText)
+
+    return $Text.ToLower().Contains($SearchText.ToLower()) -or
+        $Text.IndexOf($SearchText, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+}
+
+<#
+    .SYNOPSIS
+        Checks whether any option of a dropdown contains the search text, using Test-SearchMatch.
+
+    .OUTPUTS
+        System.Boolean. $true when at least one option matches.
+#>
 function Test-ComboBoxContainsMatch {
     param ([System.Windows.Controls.ComboBox]$ComboBox, [string]$SearchText)
 
     foreach ($item in $ComboBox.Items) {
-        $itemText = if ($item -is [System.Windows.Controls.ComboBoxItem]) { $item.Content.ToString().ToLower() } else { $item.ToString().ToLower() }
-        if ($itemText.Contains($SearchText)) { return $true }
+        $itemText = if ($item -is [System.Windows.Controls.ComboBoxItem]) { $item.Content.ToString() } else { $item.ToString() }
+        if (Test-SearchMatch $itemText $SearchText) { return $true }
     }
     return $false
 }

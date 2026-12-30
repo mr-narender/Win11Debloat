@@ -23,12 +23,13 @@ function Import-RegistryFile {
             return $false
         }
 
+        # The preview does not need the hive of the target user
+        if ($script:Params.ContainsKey("WhatIf")) {
+            return (Invoke-RegistryOperationsFromRegFile -RegFilePath $regFilePath)
+        }
+
         $importScript = {
             param($targetRegFilePath, $hiveContext)
-
-            if ($script:Params.ContainsKey("WhatIf")) {
-                return (Invoke-RegistryOperationsFromRegFile -RegFilePath $targetRegFilePath)
-            }
 
             # When the target user's hive is already loaded under their SID, the .reg file's
             # HKEY_USERS\Default paths won't match. Use the PowerShell registry writer instead,
@@ -53,7 +54,14 @@ function Import-RegistryFile {
 
                 try {
                     $global:LASTEXITCODE = 0
-                    $output = reg import $targetRegFilePath 2>&1
+                    $previousEap = $ErrorActionPreference
+                    $ErrorActionPreference = 'Continue'
+                    try {
+                        $output = reg import $targetRegFilePath 2>&1
+                    }
+                    finally {
+                        $ErrorActionPreference = $previousEap
+                    }
                     $importExitCode = $LASTEXITCODE
 
                     if ($output) {

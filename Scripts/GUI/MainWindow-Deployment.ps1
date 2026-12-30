@@ -1,18 +1,6 @@
 # MainWindow-Deployment.ps1
 # Overview generation, pending tweak actions, feature labels, tweak preset maps, apply logic, user mode state, user selection, and validation.
 
-function Get-UndoFeatureLabel {
-    param([string]$FeatureId)
-
-    $undoLabel = $script:UndoFeatureLabelLookup[$FeatureId]
-    if (-not [string]::IsNullOrWhiteSpace([string]$undoLabel)) {
-        return [string]$undoLabel
-    }
-
-    # Fall back to the regular label (prefixed for undo context)
-    return [string]$script:FeatureLabelLookup[$FeatureId]
-}
-
 <#
     .SYNOPSIS
     Returns the tweak actions that are pending based on the current UI state.
@@ -22,8 +10,7 @@ function Get-UndoFeatureLabel {
 #>
 function Get-PendingTweakActions {
     param(
-        [System.Windows.Window]$Window,
-        [bool]$ShowAppliedTweaksMode
+        [System.Windows.Window]$Window
     )
 
     $actions = New-Object System.Collections.Generic.List[object]
@@ -38,16 +25,8 @@ function Get-PendingTweakActions {
         $mapping = $script:UiControlMappings[$mappingKey]
 
         if ($control -is [System.Windows.Controls.CheckBox] -and $mapping.Type -eq 'feature') {
-            $wasApplied = $false
-            if ($ShowAppliedTweaksMode -and $null -ne $control.PSObject.Properties['SystemState']) {
-                $wasApplied = [bool]$control.SystemState
-            }
-            elseif ($null -ne $control.PSObject.Properties['InitialState']) {
-                $wasApplied = [bool]$control.InitialState
-            }
-            elseif ($null -ne $control.PSObject.Properties['SystemState']) {
-                $wasApplied = [bool]$control.SystemState
-            }
+            # Set by Reset-TweaksToSystemState, which runs whenever "Detect applied tweaks" changes
+            $wasApplied = [bool]$control.InitialState
             $isNowChecked = $control.IsChecked -eq $true
 
             if (-not $wasApplied -and $isNowChecked) {
@@ -61,24 +40,13 @@ function Get-PendingTweakActions {
                 $actions.Add([PSCustomObject]@{
                         Action    = 'Undo'
                         FeatureId = [string]$mapping.FeatureId
-                        Label     = [string](Get-UndoFeatureLabel -FeatureId $mapping.FeatureId)
+                        Label     = [string]$script:UndoFeatureLabelLookup[$mapping.FeatureId]
                     })
             }
         }
         elseif ($control -is [System.Windows.Controls.ComboBox] -and $mapping.Type -eq 'group') {
-            $wasIndex = 0
-            if ($ShowAppliedTweaksMode -and $null -ne $control.PSObject.Properties['SystemIndex']) {
-                $wasIndex = [int]$control.SystemIndex
-            }
-            elseif ($null -ne $control.PSObject.Properties['InitialIndex']) {
-                $wasIndex = [int]$control.InitialIndex
-            }
-            elseif ($null -ne $control.PSObject.Properties['SystemIndex']) {
-                $wasIndex = [int]$control.SystemIndex
-            }
             $isNowIndex = $control.SelectedIndex
-
-            if ($wasIndex -eq $isNowIndex) { continue }
+            if ([int]$control.InitialIndex -eq $isNowIndex) { continue }
 
             if ($isNowIndex -gt 0 -and $isNowIndex -le $mapping.Values.Count) {
                 $selectedValue = $mapping.Values[$isNowIndex - 1]
@@ -98,11 +66,8 @@ function Get-PendingTweakActions {
 
 <#
     .SYNOPSIS
-        Builds the plain-text list of pending changes: apps to remove and tweaks to apply or undo.
-
-    .PARAMETER ShowCurrentlyAppliedTweaksCheckBox
-        When checked, pending tweak actions are computed against the system's live applied
-        state instead of the controls' initial values.
+        Builds the plain-text list of pending changes: apps to remove, tweaks to apply or undo, and
+        the apps that those tweaks remove for all users.
 
     .OUTPUTS
         System.String[]. One line per pending change, or an empty array if nothing is selected.
@@ -110,17 +75,18 @@ function Get-PendingTweakActions {
 function New-Overview {
     param(
         [System.Windows.Window]$Window,
-        [System.Windows.Controls.StackPanel]$AppsPanel,
-        $ShowCurrentlyAppliedTweaksCheckBox
+        [System.Windows.Controls.StackPanel]$AppsPanel
     )
 
     $changesList = @()
-    $showAppliedTweaksMode = ($ShowCurrentlyAppliedTweaksCheckBox -and $ShowCurrentlyAppliedTweaksCheckBox.IsChecked -eq $true)
+    $actions = @(Get-PendingTweakActions -Window $Window)
+    $applyIds = @($actions | Where-Object Action -eq 'Apply' | ForEach-Object { $_.FeatureId })
 
-    # Collect selected apps
+    # Count selected apps, except those that the selected tweaks remove for all users
     $selectedAppsCount = 0
     foreach ($child in $AppsPanel.Children) {
-        if ($child -is [System.Windows.Controls.CheckBox] -and $child.IsChecked) {
+        if ($child -is [System.Windows.Controls.CheckBox] -and $child.IsChecked -and
+            @(Get-UserScopedAppIds -AppIds $child.AppIds -FeatureIds $applyIds).Count -gt 0) {
             $selectedAppsCount++
         }
     }
@@ -128,14 +94,12 @@ function New-Overview {
         $changesList += Get-Translation -Key 'DeployChangeRemoveApps' -Count $selectedAppsCount -FormatArgs @($selectedAppsCount)
     }
 
-    foreach ($tweakAction in @(Get-PendingTweakActions -Window $Window -ShowAppliedTweaksMode:$showAppliedTweaksMode)) {
-        if ($tweakAction.Action -eq 'Undo') {
-            $changesList += Get-Translation -Key 'DeployChangeUndoPrefix' -FormatArgs @($tweakAction.Label)
-        }
-        else {
-            $changesList += $tweakAction.Label
-        }
+    foreach ($tweakAction in $actions) {
+        $changesList += $tweakAction.Label
     }
+
+    $summary = Get-TweakAppRemovalSummary -FeatureIds $applyIds
+    if ($summary) { $changesList += $summary }
 
     return $changesList
 }
@@ -148,11 +112,10 @@ function New-Overview {
 function Invoke-ShowChangesOverview {
     param(
         [System.Windows.Window]$Window,
-        [System.Windows.Controls.StackPanel]$AppsPanel,
-        $ShowCurrentlyAppliedTweaksCheckBox
+        [System.Windows.Controls.StackPanel]$AppsPanel
     )
 
-    $changesList = New-Overview -Window $Window -AppsPanel $AppsPanel -ShowCurrentlyAppliedTweaksCheckBox $ShowCurrentlyAppliedTweaksCheckBox
+    $changesList = New-Overview -Window $Window -AppsPanel $AppsPanel
 
     if ($changesList.Count -eq 0) {
         Show-MessageBox -Message (Get-Translation -Key 'DeployNoChangesSelectedMessage') -Title (Get-Translation -Key 'DeploySelectedChangesTitle') -Button 'OK' -Icon 'Information'
@@ -236,7 +199,8 @@ function Get-TweakPresetControlMap {
         The window that owns the visible tweak controls.
 
     .PARAMETER CategoryId
-        The stable CategoryId (from Features.json) whose mapped controls are included.
+        The stable CategoryId (from Features.json) whose mapped controls are included. Controls
+        whose feature lists this id in PresetCategoryIds are included too.
 
     .OUTPUTS
         System.Collections.Hashtable. Control metadata keyed by control name.
@@ -252,7 +216,7 @@ function Get-CategoryTweakPresetMap {
 
     foreach ($controlName in $script:UiControlMappings.Keys) {
         $mapping = $script:UiControlMappings[$controlName]
-        if ($mapping.CategoryId -ne $CategoryId) { continue }
+        if ($mapping.CategoryId -ne $CategoryId -and @($mapping.PresetCategoryIds) -notcontains $CategoryId) { continue }
 
         $control = $Window.FindName($controlName)
         if (-not $control -or $control.Visibility -ne 'Visible') { continue }
@@ -300,6 +264,16 @@ function Get-SavedAppIdsFromSettingsJson {
     return $savedAppIds
 }
 
+<#
+    .SYNOPSIS
+        Selects or clears the tweaks of a preset. Locked controls are left as they are.
+
+    .PARAMETER PresetMap
+        The control metadata from Get-TweakPresetControlMap or Get-CategoryTweakPresetMap.
+
+    .PARAMETER Check
+        Whether the preset is switched on or off.
+#>
 function Invoke-ApplyTweakPresetMap {
     param(
         [hashtable]$PresetMap,
@@ -315,7 +289,8 @@ function Invoke-ApplyTweakPresetMap {
     try {
         foreach ($target in $PresetMap.Values) {
             $control = $target.Control
-            if (-not $control) { continue }
+            # An applied tweak that cannot be undone is locked
+            if (-not $control -or -not $control.IsEnabled) { continue }
 
             if ($target.ControlType -eq 'CheckBox') {
                 $control.IsChecked = $Check
@@ -410,6 +385,20 @@ function Register-TweakPresetControlStateHandlers {
     }
 }
 
+<#
+    .SYNOPSIS
+        Builds the default, last-used, privacy (PrivacyAds), and AI tweak preset maps, and shows
+        the last-used preset button only when last-used settings exist.
+
+    .PARAMETER Window
+        The main window that contains the tweak controls.
+
+    .PARAMETER DefaultSettingsJson
+        The default settings used to build the default tweak preset map.
+
+    .PARAMETER LastUsedSettingsJson
+        The last-used settings used to build the last-used tweak preset map.
+#>
 function Initialize-TweakPresetSources {
     param(
         [System.Windows.Window]$Window,
@@ -419,7 +408,7 @@ function Initialize-TweakPresetSources {
 
     $script:DefaultTweakPresetMap = Get-TweakPresetControlMap -Window $Window -SettingsJson $DefaultSettingsJson
     $script:LastUsedTweakPresetMap = Get-TweakPresetControlMap -Window $Window -SettingsJson $LastUsedSettingsJson
-    $script:PrivacyTweakPresetMap = Get-CategoryTweakPresetMap -Window $Window -CategoryId 'PrivacySuggestedContent'
+    $script:PrivacyTweakPresetMap = Get-CategoryTweakPresetMap -Window $Window -CategoryId 'PrivacyAds'
     $script:AITweakPresetMap = Get-CategoryTweakPresetMap -Window $Window -CategoryId 'AI'
 
     $presetLastUsedTweaksBtn = $Window.FindName('PresetLastUsedTweaksBtn')
@@ -463,7 +452,6 @@ function Update-AppliedTweaksUserModeState {
 #>
 function Update-UserSelectionDescription {
     param(
-        [System.Windows.Window]$Window,
         [System.Windows.Controls.ComboBox]$UserSelectionCombo,
         [System.Windows.Controls.TextBox]$OtherUsernameTextBox,
         [System.Windows.Controls.TextBlock]$UserSelectionDescription

@@ -12,14 +12,63 @@
 function Update-WindowLanguageResources {
     param([System.Windows.Window]$Window)
 
-    $keys = @(foreach ($language in (Get-LanguageFallbackChain -Lang $script:Lang)) {
-        $language.Chrome.PSObject.Properties.Name
-    }) | Sort-Object -Unique
+    # The active language goes last, so it replaces the English fallback texts.
+    $texts = @{}
+    foreach ($language in $script:Lang.Fallback, $script:Lang) {
+        foreach ($entry in $language.Chrome.PSObject.Properties) { $texts["Language_$($entry.Name)"] = [string]$entry.Value }
+    }
     # Popups and context menus can have a separate resource lookup tree.
     $targets = @($Window, $Window.FindName('MainMenu'), $Window.FindName('PresetsPopup'), $Window.FindName('TweaksPresetsPopup')) | Where-Object { $null -ne $_ }
-    foreach ($key in $keys) {
-        $text = Get-Translation -Key $key -Section 'Chrome'
-        foreach ($target in $targets) { $target.Resources["Language_$key"] = $text }
+    foreach ($target in $targets) {
+        foreach ($name in $texts.Keys) { $target.Resources[$name] = $texts[$name] }
+    }
+    Set-SupportLinkIcon -Icon $Window.FindName('KofiIcon')
+}
+
+<#
+    .SYNOPSIS
+        Returns the support destination for the active interface language.
+#>
+function Get-SupportLinkUrl {
+    switch ($script:Lang.LanguageCode) {
+        'uk-UA' { return 'https://redcross.org.ua/donate/' }
+        'ru-RU' { return 'https://redcross.org.ua/en/donate/' }
+        default { return 'https://ko-fi.com/raphire' }
+    }
+}
+
+<#
+    .SYNOPSIS
+        Shows the Ukrainian flag for Ukrainian and Russian, or the creator support heart otherwise.
+
+    .PARAMETER Icon
+        The support link's icon TextBlock, when present in the window.
+#>
+function Set-SupportLinkIcon {
+    param([System.Windows.Controls.TextBlock]$Icon)
+
+    if ($null -eq $Icon) { return }
+    if ($script:Lang.LanguageCode -in 'uk-UA', 'ru-RU') {
+        # Draw the flag directly so it also renders on Windows without flag emoji support.
+        $drawing = [System.Windows.Media.DrawingGroup]::new()
+        foreach ($stripe in @(
+            @{ Color = '#0057B7'; Y = 0 }
+            @{ Color = '#FFD700'; Y = 1 }
+        )) {
+            $brush = [System.Windows.Media.BrushConverter]::new().ConvertFromString($stripe.Color)
+            $rectangle = [System.Windows.Media.RectangleGeometry]::new([System.Windows.Rect]::new(0, $stripe.Y, 3, 1))
+            $drawing.Children.Add([System.Windows.Media.GeometryDrawing]::new($brush, $null, $rectangle))
+        }
+        $Icon.Text = ''
+        $Icon.Width = 18
+        $Icon.Height = 12
+        $Icon.Background = [System.Windows.Media.DrawingBrush]::new($drawing)
+    }
+    else {
+        $Icon.Text = [string][char]0xEB52
+        $Icon.ClearValue([System.Windows.FrameworkElement]::WidthProperty)
+        $Icon.ClearValue([System.Windows.FrameworkElement]::HeightProperty)
+        $Icon.ClearValue([System.Windows.Controls.TextBlock]::BackgroundProperty)
     }
 }
 
@@ -120,7 +169,7 @@ function Update-MainWindowLanguage {
 
     $userCombo = $Window.FindName('UserSelectionCombo')
     $userCombo.Items[0].Content = Get-Translation -Key 'HomeCurrentUserWithName' -FormatArgs @(Get-UserName)
-    Update-UserSelectionDescription -Window $Window -UserSelectionCombo $userCombo -OtherUsernameTextBox $Window.FindName('OtherUsernameTextBox') -UserSelectionDescription $Window.FindName('UserSelectionDescription')
+    Update-UserSelectionDescription -UserSelectionCombo $userCombo -OtherUsernameTextBox $Window.FindName('OtherUsernameTextBox') -UserSelectionDescription $Window.FindName('UserSelectionDescription')
     Update-AppSelectionStatus -AppsPanel $appsPanel -AppSelectionStatus $Window.FindName('AppSelectionStatus') -AppRemovalScopeCombo $Window.FindName('AppRemovalScopeCombo') -AppRemovalScopeSection $Window.FindName('AppRemovalScopeSection') -AppRemovalScopeDescription $Window.FindName('AppRemovalScopeDescription') -UserSelectionCombo $userCombo
     $validationMessage = $Window.FindName('UsernameValidationMessage')
     if ($validationMessage.Text) {

@@ -2,7 +2,7 @@
 
 We welcome contributions from the community. You can contribute to Win11Debloat by:
 
-- Reporting issues and bugs [here](https://github.com/Raphire/Win11Debloat/issues/new?template=bug_report.yml)
+- Reporting issues and bugs [here](https://github.com/Raphire/Win11Debloat/issues/new?template=bug_report.yml) (report vulnerabilities [privately](SECURITY.md))
 - Submitting feature requests [here](https://github.com/Raphire/Win11Debloat/issues/new?template=feature_request.yml)
 - Testing Win11Debloat
 - Creating a pull request
@@ -12,8 +12,8 @@ We welcome contributions from the community. You can contribute to Win11Debloat 
 
 You can help us test the latest changes and additions to the script. If you encounter any issues, please report them [here](https://github.com/Raphire/Win11Debloat/issues/new?template=bug_report.yml).
 
-> [!WARNING]
-> The prerelease version of Win11Debloat is meant for developers to test the script. Don't use this in production environments!
+> [!NOTE]
+> The prerelease version is meant for testing and may be less stable than a release. For everyday use, we recommend the latest release.
 
 You can launch the prerelease version of Win11Debloat by running this command:
 
@@ -44,7 +44,7 @@ You can launch the prerelease version of Win11Debloat by running this command:
 
 ### Running the Script Locally
 
-1. Open PowerShell as an administrator
+1. Open **Windows PowerShell 5.1** as an administrator. PowerShell 7 isn't supported.
 2. Enable script execution if necessary:
 
    ```powershell
@@ -58,6 +58,8 @@ You can launch the prerelease version of Win11Debloat by running this command:
    .\Win11Debloat.ps1
    ```
 
+   Add `-CLI` to open the command-line menu.
+
 ### Running Automated Tests
 
 The automated tests use Pester 5 and are found in the `Tests` directory. They cover registry operations, app removal, CLI/GUI logic, and config handling. Some Windows behavior is mocked so the tests can run safely, but they do not replace manual testing on a Windows test environment.
@@ -65,13 +67,13 @@ The automated tests use Pester 5 and are found in the `Tests` directory. They co
 The bootstrap option can be used to automatically install Pester on your machine and run the full suite of tests:
 
 ```powershell
-.\Scripts\Run-Tests.ps1 -Bootstrap
+.\Tools\Run-Tests.ps1 -Bootstrap
 ```
 
 After the initial setup, you can simply run the full suite with:
 
 ```powershell
-.\Scripts\Run-Tests.ps1
+.\Tools\Run-Tests.ps1
 ```
 
 For a focused test run during development, you can also call Pester directly:
@@ -80,8 +82,7 @@ For a focused test run during development, you can also call Pester directly:
 Invoke-Pester -Path .\Tests\Invoke-Changes.Tests.ps1 -Output Detailed
 ```
 
-GitHub Actions runs the same suite with Windows
-PowerShell 5.1 for pull requests and pushes to `master`.
+GitHub Actions runs the suite with Windows PowerShell 5.1 on pull requests and pushes to `master`. It also checks for PSScriptAnalyzer errors and reports missing and extra language keys for information.
 
 ## Architecture & Design
 
@@ -92,9 +93,9 @@ Win11Debloat is a PowerShell script with a WPF (Windows Presentation Foundation)
 `Win11Debloat.ps1` is the main entry point and can be launched directly or through one of the provided launchers:
 
 * `Run.bat` launches a locally downloaded copy of `Win11Debloat.ps1`.
-* `Get.ps1` downloads Win11Debloat and launches `Win11Debloat.ps1`.
+* `Scripts/Get.ps1` downloads Win11Debloat and launches `Win11Debloat.ps1`.
 
-Both `Get.ps1` and `Win11Debloat.ps1` support [command-line parameters](https://github.com/Raphire/Win11Debloat/wiki/Command-Line-Interface), allowing Win11Debloat to be configured and run without using the GUI.
+Both `Get.ps1` and `Win11Debloat.ps1` support [command-line parameters](https://github.com/Raphire/Win11Debloat/wiki/Command%E2%80%90line-Interface), allowing Win11Debloat to be configured and run without using the GUI.
 
 ### High-Level Architecture
 
@@ -108,12 +109,13 @@ flowchart TB
     Config["Config Files (JSON)"] --> GUI
     Config --> CLI
 
-    GUI --> Changes[Apply Selected Changes]
+    GUI --> Changes[Invoke-AllChanges]
     CLI --> Changes
     Config --> Changes
 
     Changes --> Regfiles[Regfiles]
     Changes --> Tools[Appx / WinGet]
+    Changes --> Actions[PowerShell functions]
 ```
 
 ### Project Structure
@@ -124,7 +126,6 @@ Win11Debloat/
 ├── Run.bat                      # Local launcher
 ├── Scripts/                     # Additional PowerShell scripts and functions
 │   ├── Get.ps1                  # Download-and-launch script
-│   ├── Run-Tests.ps1            # Pester test runner (optionally bootstraps Pester)
 │   ├── AppRemoval/              # App package removal logic
 │   ├── CLI/                     # Command-line interface helpers
 │   ├── Features/                # Feature apply, undo, backup, and restore logic
@@ -133,26 +134,38 @@ Win11Debloat/
 │   ├── Helpers/                 # Shared helper functions
 │   └── Threading/               # Threading utilities
 ├── Config/
-│   ├── Apps.json                # List of supported apps for removal
+│   ├── Apps.json                # Removable apps and app presets
 │   ├── DefaultSettings.json     # Default configuration preset
 │   ├── Features.json            # All features with metadata
-│   ├── LastUsedSettings.json    # Last used configuration (generated during use)
 │   └── Languages/               # GUI translation files, one folder per culture code (e.g. en-US/)
-├── Regfiles/                    # Registry files for all features
+├── Regfiles/                    # Registry files for registry-backed features
 │   ├── Undo/                    # Registry files for reverting features
-│   └── Sysprep/                 # Registry files for Sysprep mode
+│   └── Sysprep/                 # Registry files for Sysprep and other users
 ├── Schemas/                     # XAML views and shared GUI resources
 ├── Assets/                      # Static assets (icons, start menu templates)
-├── Tests/                       # Pester tests for script and XAML contracts
-├── Backups/                     # Registry backups (generated during use)
-└── Logs/                        # Script logs (generated during use)
+├── Tools/                       # Development scripts (excluded from release packages)
+│   ├── Build-Release.ps1        # Runtime release packaging
+│   ├── Get-LanguageKeyReport.ps1 # Compares language catalogs with en-US (plural-aware)
+│   ├── Report-LanguageKeys.ps1  # Prints the missing/extra language key report
+│   └── Run-Tests.ps1            # Pester test runner (optionally bootstraps Pester)
+└── Tests/                       # Pester tests for script and XAML contracts
+```
+
+By default, the script stores settings, backups and logs in `%LOCALAPPDATA%\Win11Debloat\`. If `LOCALAPPDATA` is undefined, it uses the script folder.
+
+```text
+%LOCALAPPDATA%\Win11Debloat\
+├── LastUsedSettings.json        # Last used configuration
+├── Preferences.json             # GUI preferences
+├── Backups/                     # Registry backups
+└── Logs/                        # Script logs
 ```
 
 ## Implementation Guidelines
 
 ### Best Practices
 
-1. **Test Thoroughly**: Always test your changes on a Windows test environment before submitting. This includes undoing tweaks and running script as another user and in Sysprep mode.
+1. **Test Thoroughly**: Always test your changes on a Windows test environment before submitting. This includes undoing tweaks and running the script as another user and in Sysprep mode.
 2. **Document Changes**: Update the `README.md`, wiki, and other relevant documentation.
 3. **Follow Existing Patterns**: Look at existing implementations for guidance.
 4. **Use Clear Naming**: Choose descriptive names for features, IDs, and registry files.
@@ -164,7 +177,7 @@ Win11Debloat/
 ### Code Style
 
 - Use **4 spaces** for indentation in PowerShell scripts
-- Use **2 spaces** for indentation in JSON files
+- Match the existing JSON indentation (2 spaces in the catalogs, 4 in `DefaultSettings.json`)
 - Follow existing naming conventions
 - Keep lines reasonable in length
 - Use descriptive variable names
@@ -175,35 +188,35 @@ Win11Debloat/
 
 Avoid these common mistakes when contributing:
 
-1. **Forgetting Get.ps1**: When adding a new command-line parameter, contributors often remember to add it to `Win11Debloat.ps1` but forget to add the same parameter to `Scripts/Get.ps1`. Both files **must** have matching parameters.
+1. **Forgetting Get.ps1**: Declare new script parameters in both `Win11Debloat.ps1` and `Scripts/Get.ps1`. The launcher also explicitly declares `Dev`, `Verbose` and `WhatIf`.
 
-2. **Missing Registry Files**: For registry-backed features, create an `Undo` registry file for reversibility and a `Sysprep` registry file for applying changes to other users and Sysprep mode.
+2. **Missing Registry Files**: Every `RegistryKey` needs a matching file in `Regfiles/Sysprep/`, even if it only changes machine settings. Provide an undo file for reversible changes.
 
-3. **Incorrect Registry Hives for Sysprep**: Sysprep registry files are meant to apply changes to a different user. Registry keys in the `HKEY_CURRENT_USER` hive must use `hkey_users\default` instead. Ensure you update **all** registry keys in the file.
+3. **Incorrect Registry Hives for Sysprep**: Replace every `HKEY_CURRENT_USER` prefix with `hkey_users\default` in the Sysprep file, including keys marked for deletion.
 
 4. **Wrong Registry File Location**:
    - Main action files go in `Regfiles/`
    - Undo files go in `Regfiles/Undo/`
    - Sysprep files go in `Regfiles/Sysprep/`
 
-   Placing files in the wrong directory may cause the script to fail when trying to apply or undo changes.
-
 5. **Not Testing Undo Functionality**: Always test that your undo registry file properly reverts all changes.
 
 6. **Not Testing User/Sysprep Functionality**: Always test that your feature works when applied to another user or to the Windows default user with Sysprep. Sysprep changes can be tested by creating new users after running the script.
 
-7. **Missing Category**: Features without a `Category` field (set to `null`) won't appear in the GUI. This is intentional for command-line-only features, make sure this is what you want before submitting.
+7. **Missing Category**: Setting `Category` to `null` leaves a feature out of the list of tweaks. Use this for options handled elsewhere, such as `CreateRestorePoint`.
 
 8. **Hardcoded Paths**: When writing PowerShell logic, use `$PSScriptRoot` and script variables instead of hardcoded paths. This ensures the script works regardless of where it's installed.
 
-9. **Missing Translation Entry**: A new Feature, Category, UI Group, or App needs a matching entry in `Config/Languages/en-US/` (see [Localizing UI Text](#localizing-ui-text)). Without one, the GUI silently falls back to displaying the raw `FeatureId`/`CategoryId`/`GroupId`/`AppId` instead of your `Label`/`ToolTip`/`FriendlyName`/`Description` text.
+9. **Missing Translation Entry**: New features, categories, UI groups and apps need matching [English entries](#localizing-ui-text). The tests check these even if the GUI can fall back to an ID.
+
+10. **Catalog Version**: Keep `Version` at `"2.0"` in `Config/Apps.json` and `Config/Features.json` when adding entries. A format change also requires updating the startup checks in `Win11Debloat.ps1`.
 
 ## Implementing New Features
 
 ### Adding Support for a New App
 
 > [!NOTE]
-> The script automatically generates the app options for the GUI from the app information in the Apps.json file.
+> The script generates the GUI app options from `Config/Apps.json`, using names and descriptions from `Config/Languages/<locale>/Apps.json` with English fallback.
 
 To add a new app that can be removed via Win11Debloat:
 
@@ -219,53 +232,60 @@ To add a new app that can be removed via Win11Debloat:
 
    ```json
    {
-     "FriendlyName": "Display Name",
      "AppId": "AppPackageIdentifier",
-     "Description": "Brief description of the app",
      "SelectedByDefault": false,
      "Recommendation": "optional",
-     "RemovalMethod": "Appx"
+     "RemovalFunction": "Remove-AppxApp"
    }
    ```
 
    **Field Descriptions**:
 
-   - `FriendlyName`: Display name shown in the GUI.
    - `AppId`: The package name from `Get-AppxPackage` or the `Id` from
-     `winget list`, depending on removal method. Use an array when one app
-     requires multiple identifiers. The GUI looks up the translation entry by
-     the first ID in the array, key `Apps.json` by that one.
-   - `Description`: Brief description of the app shown in the GUI.
-   - `SelectedByDefault`: Set to `true` only for apps that are largely considered bloatware, otherwise set to `false`.
+     `winget list`. Use exact IDs without wildcards. Use an array when one app
+     requires multiple identifiers. Selecting the app targets all of them.
+     Use the first ID as the translation key in the language catalog.
+   - `SelectedByDefault`: Includes the app in the default removal list when `true`. Reserve this for widely recognized bloatware.
    - `Recommendation`: Indicates how strongly the app is recommended for removal. One of:
      - `safe` — safe to remove for most users
      - `optional` — can be safely removed if the user doesn't need the app
      - `unsafe` — should only remove if the user knows what they are doing
-   - `RemovalMethod`: The method used to remove the app. One of:
-     - `Appx` — remove as a standard Appx package via `Remove-AppxPackage` (most apps)
-     - `WinGet` — remove via WinGet (`winget uninstall`). Use for non-Appx apps such as Microsoft Copilot.
+   - `RemovalFunction`: The PowerShell function that removes the app. One of:
+     - `Remove-AppxApp` — remove as a standard Appx package via `Remove-AppxPackage` (most apps)
+     - `Remove-WinGetApp` — remove via WinGet (`winget uninstall`). Use for non-Appx apps.
+     - `Remove-OneDrive`, `Remove-Edge` and `Remove-Copilot` — special handling for these apps only
 
-3. **Add the English Translation Entry**: Add a matching entry for your `AppId` to `Config/Languages/en-US/Apps.json` (see [Localizing UI Text](#localizing-ui-text)) with `FriendlyName` and `Description` matching what you set above, so the GUI shows them instead of the raw `AppId`.
+     If an app needs its own handling, add a function to `Scripts/AppRemoval/` that takes `-app` and `-targetUser` and returns a `New-AppRemovalOutcome` result. Import its file in `Win11Debloat.ps1` and add its name to `Get-AppRemovalFunctionNames` in `Scripts/AppRemoval/Remove-SelectedApps.ps1`.
 
-4. **Follow the Guidelines**:
+3. **Add the English Translation Entry**: Add a user-friendly name and a short description of what the app does to `Config/Languages/en-US/Apps.json` (see [Localizing UI Text](#localizing-ui-text)).
 
-   - Use clear, user-friendly names for `FriendlyName`
-   - Provide a concise description explaining what the app does
+   ```json
+   {
+     "AppPackageIdentifier": {
+       "FriendlyName": "Display Name",
+       "Description": "Brief description of the app"
+     }
+   }
+   ```
+
+   Other translations are optional. Missing translations fall back to English.
+
+4. **Check app presets**: If the app belongs in a named preset such as Xbox gaming apps, add its ID to that preset's `AppIds` in `Config/Apps.json`. The GUI builds these options from `Presets` and displays each `Name` directly.
 
 ### Adding a New Feature
 
 Features are defined in `Config/Features.json` and can modify Windows settings via registry files or PowerShell commands.
 
 > [!NOTE]
-> For simple features that just include a registry change, no actual coding is required in the main script except for adding the corresponding command-line parameters. The GUI is automatically built using the information in the Features.json file.
+> For simple features that just include a registry change, no actual coding is required in the main script except for adding the corresponding command-line parameters. The GUI is automatically built using the information in the Features.json file. See `DisableBackgroundApps` for an example.
 
 #### 1a. Create the Registry File(s)
 
-Create new registry files in the `Regfiles/` directory:
+Save `.reg` files as UTF-16 LE with a BOM. For a reversible tweak, create these files under `Regfiles/`.
 
-- **Disable file**: `Disable_YourFeature.reg`
-- **Enable file**: `Undo/Enable_YourFeature.reg` (for reverting)
-- **Sysprep file**: `Sysprep/Disable_YourFeature.reg` (for Sysprep mode)
+- **Apply file**: `Disable_YourFeature.reg`
+- **Undo file**: `Undo/Enable_YourFeature.reg` (cover every affected value and avoid deleting whole keys)
+- **Sysprep file**: `Sysprep/Disable_YourFeature.reg` (same filename as the main file)
 
 Example registry file structure:
 
@@ -276,7 +296,7 @@ Windows Registry Editor Version 5.00
 "SettingName"=dword:00000000
 ```
 
-A Sysprep registry file should apply the same changes as the normal action. Replace the hive of registry keys that start with `HKEY_CURRENT_USER` with `hkey_users\default`. For example:
+For `-Sysprep` and `-User`, repeat the same operations, replacing every `HKEY_CURRENT_USER` prefix with `hkey_users\default`. Leave machine keys unchanged. `HKEY_USERS\.DEFAULT` is a different hive.
 
 ```reg
 Windows Registry Editor Version 5.00
@@ -287,7 +307,9 @@ Windows Registry Editor Version 5.00
 
 #### 1b. Implement the Feature Logic
 
-If your feature requires more than just applying a registry file, add custom logic to the main script in the appropriate section. In most cases this will involve creating a new entry in the `Invoke-FeatureApply` function (in `Scripts/Features/Invoke-Changes.ps1`) for your new feature. If your feature also requires custom undo logic (beyond a simple registry file import), add a corresponding entry to the `Invoke-FeatureUndo` function in the same file.
+If your feature only imports registry files or removes a fixed list of apps, declare the applicable fields below. No custom function is needed.
+
+For anything else, add a named function to `Scripts/Features/Feature-Actions.ps1` and set it as the feature's `ApplyFunction`. If it also needs custom undo logic, add a second function and set it as `UndoFunction`. These functions take no parameters, write their own progress header, support `-WhatIf` through `$script:Params` and return `$true` on success. Leave out the header in an `ApplyFunction` when the feature also has a `RegistryKey`, and in an `UndoFunction` when it also has a `RegistryUndoKey`, because the registry import already writes it. Add each new function to `Get-FeatureFunctionNames` in the same file.
 
 #### 2. Add Feature to Features.json
 
@@ -296,14 +318,9 @@ Add your feature to the `"Features"` array in `Config/Features.json`:
 ```json
 {
   "FeatureId": "YourFeatureId",
-  "Label": "Short label describing the feature",
-  "ToolTip": "Detailed explanation of what this feature does and its impact.",
-  "Category": "Privacy & Suggested Content",
+  "Category": "Privacy & Ads",
   "Priority": 1,
   "RegistryKey": "Disable_YourFeature.reg",
-  "ApplyText": "Disabling your feature",
-  "UndoLabel": "Short description for the undo",
-  "ApplyUndoText": "Enabling your feature",
   "RegistryUndoKey": "Enable_YourFeature.reg",
   "RequiresReboot": false,
   "DisableWhenApplied": false,
@@ -314,43 +331,45 @@ Add your feature to the `"Features"` array in `Config/Features.json`:
 
 **Field Descriptions**:
 
-- `FeatureId`: Unique identifier, this must match parameter name in the Win11Debloat.ps1 and Get.ps1 files.
-- `Label`: Short description shown in the UI and wiki documentation.
-- `ToolTip`: Detailed explanation of what the feature does, used for tooltips in the GUI.
-- `Category`: One of the predefined categories (see Categories array in Features.json), features without a category won't be loaded into the GUI.
-- `Priority`: Optional. The priority value (int) is used to sort features within a category. If this field is omitted the feature will be sorted based on the order in the Features.json file.
-- `RegistryKey`: Filename of the registry file to apply (in Regfiles/ directory) or null if feature does not require registry changes.
-- `ApplyText`: Message shown when applying the feature.
-- `UndoLabel`: Short description for the undo shown in the UI.
-- `ApplyUndoText`: Message shown when undoing the feature.
-- `RegistryUndoKey`: Filename of the registry file to revert changes or null if feature does not require registry changes.
+- `FeatureId`: Unique identifier matching the parameter in both entry points.
+- `Category`: The category's `Name` in `Categories`, or `null` to omit the feature from the list of tweaks.
+- `PresetCategoryIds`: Optional. Include a standalone checkbox in additional quick-select presets (`PrivacyAds` or `AI`) by listing their category IDs.
+- `Priority`: Optional integer. Lower numbers appear first. Items without a priority follow in array order.
+- `RegistryKey`: Filename to apply from `Regfiles/`, or `null` if there's no registry file.
+- `RegistryUndoKey`: Undo filename without the folder, or `null` if there's no undo file. The script looks in `Regfiles/Undo/` first, then `Regfiles/`.
+- `RegistryValues`: For custom registry changes, list the `Path` and `Name` of each value to back up. See `EnableNumLock`. The function writes the values.
+- `ApplyFunction`: Optional. The function to run after `RegistryKey` is imported.
+- `RemoveApps`: Optional. An array of unique app IDs to remove, after `ApplyFunction` has run. Undoing the feature does not reinstall them.
+- `RemoveAppsForAllUsers`: Optional boolean. Set to `true` to remove these apps for all users, regardless of the selected app-removal target. Include every ID of each affected app.
+- `UndoFunction`: Optional. The function to run after `RegistryUndoKey` is imported.
 - `RequiresReboot`: Optional boolean. Set to `true` if the feature requires a system reboot to take effect.
-- `DisableWhenApplied`: Optional boolean. Set to `true` if the feature has no supported undo method.
-- `MinVersion`: Minimum Windows build version (e.g., "22000") or null.
-- `MaxVersion`: Maximum Windows version or null.
+- `DisableWhenApplied`: Optional boolean. Set to `true` to lock the checkbox when the GUI detects the tweak is already applied and can't undo it.
+- `MinVersion` and `MaxVersion`: Inclusive Windows build numbers (e.g. `22000`), or `null` for no limit.
 
 #### 3. Add Command-Line Parameter
 
-Add a corresponding parameter to both `Win11Debloat.ps1` AND `Scripts/Get.ps1`, the parameter name should match the FeatureId you have defined in `Features.json`. In most cases this will be a switch parameter, example:
+Declare the `FeatureId` as a parameter in both `Win11Debloat.ps1` and `Scripts/Get.ps1`. Most features use a switch.
 
 ```powershell
 [switch]$YourFeatureId,
 ```
 
+For an option that controls how the script runs, such as `-Language`, add its name to `$script:ControlParams` in `Win11Debloat.ps1` instead of creating a feature entry.
+
 #### 4. Add the English Translation Entry
 
-Add a matching entry for your `FeatureId` to `Config/Languages/en-US/Features.json` (see [Localizing UI Text](#localizing-ui-text)) so the GUI shows your `Label`/`ToolTip`/etc. instead of the raw `FeatureId`.
+Add a matching entry for your `FeatureId` to `Config/Languages/en-US/Features.json` (see [Localizing UI Text](#localizing-ui-text)). Labels, tooltips, and apply/undo messages belong only in the language catalogs.
 
 #### 5. Add or Update Tests
 
-Add or update Pester coverage for the new behavior, then run the full suite.
+Add or update Pester coverage for the new behavior, then run the full suite. `FeatureParameterContracts.Tests.ps1`, `CatalogActions.Tests.ps1` and `RegfileContents.Tests.ps1` check the definitions, actions and registry files.
 
 ### Adding a Feature to the Default Preset
 
 > [!IMPORTANT]
 > The default preset is intentionally conservative. Features added to it should be thoroughly tested and widely beneficial. When in doubt, leave the feature out of the default preset.
 
-The default preset (`Config/DefaultSettings.json`) defines which features are automatically applied when users run Win11Debloat in "Default Mode" or with the `-RunDefaults` parameter. This preset should include features that are widely considered to improve the Windows experience without breaking functionality.
+`Config/DefaultSettings.json` defines the tweaks for Default Mode, `-RunDefaults` and `-RunDefaultsLite`. Both switches load the same settings. Only `-RunDefaults` also selects the default app list.
 
 **When to add a feature to the default preset:**
 
@@ -378,7 +397,7 @@ To add your feature to the default preset, edit `Config/DefaultSettings.json` an
 **Field Descriptions**:
 
 - `Name`: Must exactly match the `FeatureId` from Features.json
-- `Value`: Set to `true` to enable the feature in default mode
+- `Value`: Set to `true` to enable a switch. Keep the settings file's `Version` at `"1.0"`.
 
 **Example:**
 
@@ -416,7 +435,9 @@ To add a new category for organizing features:
   }
   ```
 
-  `CategoryId` is the stable identifier used for tweak presets, app-removal scope, and localization lookups. `Name` stays as the English display fallback. Skip `CategoryId` and the category falls back to using its `Name` as the ID, which breaks translation lookups, so always set one.
+  `CategoryId` is required for tweak presets and localization. `Name` must match the `Category` value on features and groups. Add the display label to `Config/Languages/en-US/Categories.json`, keyed by `CategoryId`.
+
+  Put the category in display order. To show it directly below another category without moving the other categories to different columns, place it after that category and set the optional `PlaceBelow` to that category's `Name`. The GUI only considers categories used by at least one feature. It also builds the wiki help link from `Name`, so check that the corresponding Features heading matches.
 
 > [!TIP]
 > Use [Segoe Fluent Icon Assets](https://learn.microsoft.com/en-us/windows/apps/design/iconography/segoe-fluent-icons-font) for icon codes.
@@ -430,53 +451,55 @@ UI Groups allow features to be grouped together in the GUI with a combobox
 ```json
 {
   "GroupId": "UniqueGroupId",
-  "Label": "Display label for the group",
-  "ToolTip": "Explanation of what this group controls",
-  "Category": "Category Name",
+  "Category": "Your Category Name",
   "Priority": 1,
   "Values": [
     {
-      "Label": "Option 1",
       "FeatureIds": ["FeatureId1"]
     },
     {
-      "Label": "Option 2",
       "FeatureIds": ["FeatureId2"]
     }
   ]
 }
 ```
 
->[!IMPORTANT]
-> Define the referenced features before adding a group. Each `FeatureId` in a group's `Values` list must already be defined in the `"Features"` array in `Features.json`. Features referenced by a group are shown through that group rather than as standalone controls.
+> [!IMPORTANT]
+> Define each `FeatureId` in `Features` first. Grouped features don't get separate controls. The GUI filters options by Windows build. If only one option remains, it is shown as a checkbox instead.
 
 Add a matching entry for your `GroupId` to `Config/Languages/en-US/Features.json` (see [Localizing UI Text](#localizing-ui-text)) so the GUI shows your `Label`/`ToolTip`/option text instead of the raw `GroupId`.
 
 ### Localizing UI Text
 
-GUI text lives in `Config/Languages/en-US/`, not hardcoded in `Schemas/*.xaml` or `Scripts/GUI/*.ps1`. Adding or changing a Feature, Category, UI Group, or App means updating the matching English entry, or the GUI falls back to showing the raw ID.
+Put GUI text in `Config/Languages/en-US/`. Use translation keys in XAML and PowerShell and keep display text out of `Config/Features.json`.
 
-- `Config/Languages/en-US/Features.json`, under `"Features"`, keyed by `FeatureId`. Add `Label`, `ToolTip`, `ApplyText`, `UndoLabel`, and `ApplyUndoText` to match whatever fields you set in `Config/Features.json`.
-- `Config/Languages/en-US/Features.json`, under `"UiGroups"`, keyed by `GroupId`. Add `Label`, `ToolTip`, and a `Values` map of `FeatureId: "Option label"` matching the group's `Values` array.
+- `Config/Languages/en-US/Features.json`, under `"Features"`, keyed by `FeatureId`: `Label` describes the feature, `ToolTip` explains its impact, and `ApplyText` is the operation message. For features supporting undo, also add `UndoLabel` and `ApplyUndoText`.
+- `Config/Languages/en-US/Features.json`, under `"UiGroups"`, keyed by `GroupId`. Add `Label`, `ToolTip`, and a `Values` object mapping the first feature ID in each option to its display text.
 - `Config/Languages/en-US/Categories.json`, keyed by `CategoryId`. Add a `Label` for every new category.
 - `Config/Languages/en-US/Apps.json`, keyed by `AppId`. Add `FriendlyName` and `Description` for every new app.
 - `Config/Languages/en-US/Chrome.json`, a flat key/value map for static GUI chrome: buttons, dialog titles, tooltips not tied to a specific Feature/Category/UiGroup. Add a key here only for new static text, and reference it from XAML with a `%LANG:YourKey%` marker or from PowerShell with `Get-Translation -Key 'YourKey'`.
 
 Check for an existing `Chrome.json` key with the same English text before adding a new one. Two keys holding identical strings is duplication waiting to drift.
 
-Not everything needs a translation key. A `throw` guarding against a caller passing the wrong argument type, or any other error that signals a bug in the code rather than something the user did, stays as a plain English string. No user will ever see it.
+Internal errors that indicate a programming mistake can stay in English.
 
 A new language is its own pull request, not something bundled with unrelated changes.
 
 ### Adding a New Language
 
-1. **Create the language folder**: copy `Config/Languages/en-US/` to `Config/Languages/<culture-code>/`, using the .NET culture code the GUI should match (`nl-NL`, `es-ES`). This is also the folder matched against the user's Windows display language: exact match first, then a language-only prefix match (`nl-BE` falls back to `nl-NL` if that's the only Dutch folder present), then `en-US` if nothing matches.
+1. **Create the language folder**: Copy `Config/Languages/en-US/` to `Config/Languages/<culture-code>/` using a .NET culture code such as `nl-NL`. The GUI discovers folders with all four files. In Auto mode it tries the Windows display language, then a matching language prefix, then `en-US`. Traditional Chinese variants prefer `zh-TW`.
 
-2. **Translate the four files** (`Chrome.json`, `Features.json`, `Categories.json`, `Apps.json`), keeping every key name exactly as it is in `en-US`. Only the values change. Leave a key untranslated and the GUI shows the `en-US` text for it instead of a blank or a crash, so a translation can land incrementally.
+2. **Translate the four files** (`Chrome.json`, `Features.json`, `Categories.json`, `Apps.json`) in UTF-8. Preserve key names and placeholders like `{0}` and `{1}`. Omit unfinished translations so the GUI falls back to English. Blank strings fail the tests. Use the exact translated App Removal tab name in the current and target user scope descriptions.
 
-3. **Add the language's plural rule**. Strings using the `_one`/`_other` suffix convention (see `AppsSelectedCount_one` in `en-US/Chrome.json`) need a matching `case` in `Get-PluralCategory` (`Scripts/FileIO/Import-LanguageFile.ps1`), keyed by language prefix (`'nl'`). Several languages share English's rule, singular at exactly 1, plural otherwise, and can reuse it as-is. Others need more categories: CLDR defines `zero`/`one`/`two`/`few`/`many`/`other`. Match your key suffixes to whatever categories your language's rule actually uses.
+3. **Check the plural rule** in `Get-PluralCategory` (`Scripts/FileIO/Import-LanguageFile.ps1`). The default returns `one` for 1 and `other` otherwise. Add a language prefix case only if needed. For example, Ukrainian (`uk`) uses `one`, `few` and `many`. Give each plural key in `Chrome.json` the suffixes your rule returns (see `ImportExportAppsSelected` in `uk-UA`). An extra `_other` form is allowed.
 
-4. **Check your coverage**. Dot-source `Scripts/FileIO/Import-LanguageFile.ps1` and run `Test-LanguageKeyCoverage -LanguageCode '<culture-code>'` to diff your key set against `en-US`. Check `ResolvedLanguageCode` matches the folder you meant to test, `MissingKeys` is the same fallback-eligible gap from step 2, fine to leave for later, and `ExtraKeys` usually means a typo'd key name that nothing will ever look up.
+4. **Check your keys**. Compare your language with `en-US`:
+
+   ```powershell
+   .\Tools\Report-LanguageKeys.ps1 -LanguageCode 'nl-NL'
+   ```
+
+   Missing keys fall back to English. Check extra keys for typos or unused plural forms. If the report says `could not load all catalogs`, check the folder name and the four files.
 
 5. **Test it**. Run `.\Win11Debloat.ps1 -Language '<culture-code>'` to launch the GUI in that language regardless of your Windows display language, and click through every tab, dialog, and tooltip.
 
@@ -499,9 +522,9 @@ A new language is its own pull request, not something bundled with unrelated cha
 
    - Go to the original Win11Debloat repository
    - Click "New Pull Request"
-   - Select your fork and branch
+   - Select `Raphire/Win11Debloat` and `master` as the base, then your fork and branch as the head
    - Provide a clear description of your changes. For registry changes, include the registry keys used
-   - Reference any related issues
+   - Describe how you tested the change and reference any related issues
 
 4. **Respond to feedback**: Be prepared to make adjustments based on code review feedback.
 

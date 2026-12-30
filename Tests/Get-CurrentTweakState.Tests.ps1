@@ -2,7 +2,6 @@ BeforeAll {
     function Test-StoreSearchSuggestionsDisabledForAllUsers { $false }
     function Test-StoreSearchSuggestionsDisabled { param($StoreAppsDatabase) $false }
     function Get-StoreAppsDatabasePathForUser { param($UserName) 'store.db' }
-    function Get-UserName { 'Alice' }
     function Test-WindowsOptionalFeatureEnabled { param($FeatureName) $false }
     function Get-RegFileOperations { param($regFilePath) @() }
     function Split-RegistryPath { param($path) $null }
@@ -18,6 +17,7 @@ BeforeAll {
         return $key
     }
 
+    . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Get-TargetProfileName.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Get-CurrentTweakState.ps1')
 }
 
@@ -53,7 +53,6 @@ Describe 'Test-FeatureApplied - special features' {
         Mock Test-StoreSearchSuggestionsDisabledForAllUsers { $true }
         Mock Test-StoreSearchSuggestionsDisabled { $true }
         Mock Get-StoreAppsDatabasePathForUser { 'store.db' }
-        Mock Get-UserName { 'Alice' }
         Mock Test-WindowsOptionalFeatureEnabled { $true }
     }
 
@@ -77,6 +76,15 @@ Describe 'Test-FeatureApplied - special features' {
         Should -Invoke Test-StoreSearchSuggestionsDisabled -Times $UserCalls -Exactly -ParameterFilter { $StoreAppsDatabase -eq 'store.db' }
     }
 
+    It 'checks the Store database of <Case>' -ForEach @(
+        @{ Case = 'the running user without passing a name'; Params = @{}; Expected = '' }
+        @{ Case = 'the user passed with -User'; Params = @{ User = 'Bob' }; Expected = 'Bob' }
+    ) {
+        $script:Params = $Params
+        Test-FeatureApplied -FeatureId 'DisableStoreSearchSuggestions' | Should -BeTrue
+        Should -Invoke Get-StoreAppsDatabasePathForUser -Times 1 -Exactly -ParameterFilter { "$UserName" -eq $Expected }
+    }
+
     It 'checks the expected optional feature for Windows Sandbox' {
         Test-FeatureApplied -FeatureId 'EnableWindowsSandbox' | Should -BeTrue
         Should -Invoke Test-WindowsOptionalFeatureEnabled -Times 1 -Exactly -ParameterFilter { $FeatureName -eq 'Containers-DisposableClientVM' }
@@ -88,6 +96,74 @@ Describe 'Test-FeatureApplied - special features' {
     ) {
         Mock Test-WindowsOptionalFeatureEnabled { param($FeatureName) $FeatureName -ne $DisabledFeature }
         Test-FeatureApplied -FeatureId 'EnableWindowsSubsystemForLinux' | Should -Be $Expected
+    }
+}
+
+Describe 'Test-FeatureApplied - Store search suggestions' {
+    BeforeAll {
+        # Compare with the real catalog entry and registry file
+        . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Get-RegFileOperations.ps1')
+        . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Registry-PathHelpers.ps1')
+        $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Config\Features.json') -Raw | ConvertFrom-Json
+        $script:storeFeature = $catalog.Features | Where-Object FeatureId -eq 'DisableStoreSearchSuggestions'
+    }
+
+    BeforeEach {
+        $script:Params = @{}
+        $script:RegfilesPath = Join-Path $PSScriptRoot '..\Regfiles'
+        $script:Features = @{ DisableStoreSearchSuggestions = $script:storeFeature }
+    }
+
+    It 'returns <Expected> when store.db is blocked: <Blocked>, and the setting is: <Setting>' -ForEach @(
+        @{ Blocked = $false; Setting = 0; Expected = $true }
+        @{ Blocked = $false; Setting = 1; Expected = $false }
+        @{ Blocked = $false; Setting = $null; Expected = $false }
+        @{ Blocked = $false; Setting = 'missing key'; Expected = $false }
+        @{ Blocked = $true; Setting = 0; Expected = $true }
+        @{ Blocked = $true; Setting = 1; Expected = $true }
+        @{ Blocked = $true; Setting = $null; Expected = $true }
+    ) {
+        $key = if ($Setting -eq 'missing key') { $null }
+        elseif ($null -eq $Setting) { New-CurrentStateRegistryKey }
+        else {
+            New-CurrentStateRegistryKey -Values @{ IsStoreSuggestionsEnabled = $Setting } -Kinds @{ IsStoreSuggestionsEnabled = [Microsoft.Win32.RegistryValueKind]::DWord }
+        }
+        $root = [PSCustomObject]@{ Key = $key }
+        $root | Add-Member ScriptMethod OpenSubKey { param($path, $writable) if ($path -eq 'Software\Microsoft\Windows\CurrentVersion\SearchSettings') { $this.Key } }
+        Mock Get-RegistryRootKey { $root }
+        Mock Test-StoreSearchSuggestionsDisabled { $Blocked }
+
+        Test-FeatureApplied -FeatureId 'DisableStoreSearchSuggestions' | Should -Be $Expected
+    }
+}
+
+Describe 'Test-FeatureApplied - cloud search policy' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Get-RegFileOperations.ps1')
+        . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Registry-PathHelpers.ps1')
+        $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Config\Features.json') -Raw | ConvertFrom-Json
+        $script:cloudFeature = $catalog.Features | Where-Object FeatureId -eq 'DisableCloudSearch'
+    }
+
+    It 'returns <Expected> when AllowCloudSearch is: <Setting>' -ForEach @(
+        @{ Setting = 0; Expected = $true }
+        @{ Setting = 1; Expected = $false }
+        @{ Setting = 2; Expected = $false } # The "User Selected" policy option
+        @{ Setting = $null; Expected = $false }
+    ) {
+        $script:Params = @{}
+        $script:RegfilesPath = Join-Path $PSScriptRoot '..\Regfiles'
+        $script:Features = @{ DisableCloudSearch = $script:cloudFeature }
+        # The Bing tweak alone must not count as this tweak
+        $values = @{ AllowCortana = 0; CortanaConsent = 0 }
+        if ($null -ne $Setting) { $values.AllowCloudSearch = $Setting }
+        $kinds = @{}
+        foreach ($name in $values.Keys) { $kinds[$name] = [Microsoft.Win32.RegistryValueKind]::DWord }
+        $root = [PSCustomObject]@{ Key = New-CurrentStateRegistryKey -Values $values -Kinds $kinds }
+        $root | Add-Member ScriptMethod OpenSubKey { param($path, $writable) if ($path -eq 'SOFTWARE\Policies\Microsoft\Windows\Windows Search') { $this.Key } }
+        Mock Get-RegistryRootKey { if ($hiveName -eq 'HKEY_LOCAL_MACHINE') { $root } }
+
+        Test-FeatureApplied -FeatureId 'DisableCloudSearch' | Should -Be $Expected
     }
 }
 
@@ -218,5 +294,193 @@ Describe 'Get-CurrentGroupActiveIndex' {
     It 'returns zero when no option is fully applied' {
         $group = [PSCustomObject]@{ Values = @([PSCustomObject]@{ FeatureIds = @('One') }) }
         Get-CurrentGroupActiveIndex -Group $group | Should -Be 0
+    }
+
+    It 'passes probe results on to every feature check' {
+        $group = [PSCustomObject]@{ Values = @([PSCustomObject]@{ FeatureIds = @('One', 'Two') }) }
+        $script:ExpectedProbeResults = [PSCustomObject]@{ OptionalFeatures = @{}; WidgetsPackagesAbsent = $true }
+        Mock Test-FeatureApplied { $true }
+
+        Get-CurrentGroupActiveIndex -Group $group -ProbeResults $script:ExpectedProbeResults | Should -Be 1
+        Should -Invoke Test-FeatureApplied -Times 2 -Exactly -ParameterFilter { [object]::ReferenceEquals($ProbeResults, $script:ExpectedProbeResults) }
+    }
+}
+
+Describe 'Test-AppxPackagesAbsentForAllUsers' {
+    It 'reports packages as present when the all-user query fails' {
+        Mock Get-AppxPackage { throw [System.UnauthorizedAccessException]::new('Access denied') }
+
+        Test-AppxPackagesAbsentForAllUsers -AppIds 'Package.One' | Should -BeFalse
+    }
+
+    It 'reports packages as present when the all-user query writes a non-terminating error' {
+        Mock Get-AppxPackage { Write-Error 'Access denied' }
+
+        Test-AppxPackagesAbsentForAllUsers -AppIds 'Package.One' | Should -BeFalse
+    }
+
+    It 'reports packages as absent when the query succeeds and finds none' {
+        Mock Get-AppxPackage { }
+
+        Test-AppxPackagesAbsentForAllUsers -AppIds 'Package.One', 'Package.Two' | Should -BeTrue
+        Should -Invoke Get-AppxPackage -Times 2 -Exactly
+    }
+}
+
+Describe 'Test-FeatureApplied - probe results' {
+    BeforeEach {
+        $script:Params = @{}
+        $script:Features = @{
+            DisableWidgets = [PSCustomObject]@{}
+            EnableWindowsSandbox = [PSCustomObject]@{}
+            EnableWindowsSubsystemForLinux = [PSCustomObject]@{}
+        }
+        Mock Get-AppxPackage { [PSCustomObject]@{ Name = $Name } }
+        Mock Test-WindowsOptionalFeatureEnabled { $false }
+    }
+
+    It 'answers optional-feature and Widgets checks from the probe without querying the system' {
+        $probeResults = [PSCustomObject]@{
+            OptionalFeatures = @{ 'Containers-DisposableClientVM' = $true; 'Microsoft-Windows-Subsystem-Linux' = $true; 'VirtualMachinePlatform' = $true }
+            WidgetsPackagesAbsent = $true
+        }
+
+        Test-FeatureApplied -FeatureId 'EnableWindowsSandbox' -ProbeResults $probeResults | Should -BeTrue
+        Test-FeatureApplied -FeatureId 'EnableWindowsSubsystemForLinux' -ProbeResults $probeResults | Should -BeTrue
+        Test-FeatureApplied -FeatureId 'DisableWidgets' -ProbeResults $probeResults | Should -BeTrue
+        Should -Invoke Test-WindowsOptionalFeatureEnabled -Times 0 -Exactly
+        Should -Invoke Get-AppxPackage -Times 0 -Exactly
+    }
+
+    It 'queries the system for anything the probe did not return' {
+        $probeResults = [PSCustomObject]@{
+            OptionalFeatures = @{ 'Microsoft-Windows-Subsystem-Linux' = $true }
+            WidgetsPackagesAbsent = $null
+        }
+        Mock Test-WindowsOptionalFeatureEnabled { $true }
+
+        Test-FeatureApplied -FeatureId 'EnableWindowsSubsystemForLinux' -ProbeResults $probeResults | Should -BeTrue
+        Test-FeatureApplied -FeatureId 'DisableWidgets' -ProbeResults $probeResults | Should -BeFalse
+        Should -Invoke Test-WindowsOptionalFeatureEnabled -Times 1 -Exactly -ParameterFilter { $FeatureName -eq 'VirtualMachinePlatform' }
+        Should -Invoke Get-AppxPackage -Times 1 -Exactly
+    }
+}
+
+Describe 'Tweak state probe' {
+    It 'runs only functions that call nothing a fresh runspace lacks' {
+        # The probe runs these functions' bodies in a fresh runspace, where Win11Debloat's own
+        # functions do not exist; calling one would silently send the GUI back to the slow path.
+        $scriptsRoot = Join-Path $PSScriptRoot '..\Scripts\Features'
+        $definitions = @{}
+        foreach ($file in 'Get-CurrentTweakState.ps1', 'Windows-OptionalFeatures.ps1') {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $scriptsRoot $file), [ref]$null, [ref]$null)
+            foreach ($function in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+                $definitions[$function.Name] = $function
+            }
+        }
+
+        $probeFunctions = @($definitions['Start-TweakStateProbe'].FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.HashtableAst]
+        }, $true) | ForEach-Object { $_.KeyValuePairs } |
+            Where-Object { $_.Item1.Extent.Text -eq 'Function' } |
+            ForEach-Object { $_.Item2.Extent.Text.Trim("'", '"') })
+        $probeFunctions | Sort-Object | Should -Be @('Get-WindowsOptionalFeatureEnabledStates', 'Test-AppxPackagesAbsentForAllUsers')
+
+        $commandNames = @(foreach ($name in $probeFunctions) {
+            $definitions[$name].Body.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true) |
+                ForEach-Object { $_.GetCommandName() } | Where-Object { $_ }
+        }) | Sort-Object -Unique
+        $commandNames | Should -Not -BeNullOrEmpty
+
+        $ps = [powershell]::Create()
+        try {
+            $resolved = @($ps.AddCommand('Get-Command').AddParameter('Name', [string[]]$commandNames).AddParameter('ErrorAction', 'SilentlyContinue').Invoke() |
+                ForEach-Object { $_.Name })
+        }
+        finally { $ps.Dispose() }
+
+        @($commandNames | Where-Object { $_ -notin $resolved }) | Should -BeNullOrEmpty
+    }
+
+    It 'runs each query in a background runspace and returns its results' {
+        # Stand-ins for the real queries; the probe runs their bodies in fresh runspaces.
+        function Get-WindowsOptionalFeatureEnabledStates {
+            param([string[]]$FeatureNames)
+            $states = @{}
+            foreach ($name in $FeatureNames) { $states[$name] = $name -eq 'VirtualMachinePlatform' }
+            return $states
+        }
+        function Test-AppxPackagesAbsentForAllUsers { param([string[]]$AppIds) return ($AppIds.Count -eq 0) }
+
+        $probe = Start-TweakStateProbe
+        $probe.Keys | Sort-Object | Should -Be @('OptionalFeatures', 'WidgetsPackagesAbsent')
+
+        $results = Receive-TweakStateProbe -Probe $probe
+
+        $results.OptionalFeatures | Should -BeOfType [hashtable]
+        $results.OptionalFeatures.Keys | Sort-Object | Should -Be @(Get-TweakStateOptionalFeatureNames | Sort-Object)
+        $results.OptionalFeatures['VirtualMachinePlatform'] | Should -BeTrue
+        $results.OptionalFeatures['Containers-DisposableClientVM'] | Should -BeFalse
+        # A lone $false must survive the round trip rather than read as "no result".
+        $results.WidgetsPackagesAbsent | Should -BeOfType [bool]
+        $results.WidgetsPackagesAbsent | Should -BeFalse
+    }
+
+    It 'skips queries whose function is not loaded' {
+        function Get-Command { param($Name, $CommandType, $ErrorAction) if ($Name -eq 'Test-AppxPackagesAbsentForAllUsers') { [PSCustomObject]@{ ScriptBlock = { $true } } } }
+
+        $probe = Start-TweakStateProbe
+
+        $probe.Keys | Should -Be @('WidgetsPackagesAbsent')
+        (Receive-TweakStateProbe -Probe $probe).OptionalFeatures | Should -BeNullOrEmpty
+    }
+
+    It 'yields null for a query that <Case>' -ForEach @(
+        @{ Case = 'throws'; Script = 'throw "query failed"' }
+        @{ Case = 'returns nothing'; Script = '' }
+        @{ Case = 'returns several values'; Script = '$true; $false' }
+        @{ Case = 'returns the wrong type'; Script = '"yes"' }
+    ) {
+        $probe = @{}
+        foreach ($name in 'OptionalFeatures', 'WidgetsPackagesAbsent') {
+            $ps = [powershell]::Create().AddScript($Script)
+            $probe[$name] = @{ PowerShell = $ps; Handle = $ps.BeginInvoke() }
+        }
+
+        $results = Receive-TweakStateProbe -Probe $probe
+
+        $results.OptionalFeatures | Should -BeNullOrEmpty
+        $results.WidgetsPackagesAbsent | Should -BeNullOrEmpty
+    }
+
+    It 'stops a probe that is never received' {
+        $ps = [powershell]::Create().AddScript('Start-Sleep -Seconds 30')
+        $probe = @{ OptionalFeatures = @{ PowerShell = $ps; Handle = $ps.BeginInvoke() } }
+
+        Stop-TweakStateProbe -Probe $probe
+
+        $ps.InvocationStateInfo.State | Should -BeIn @('Stopped', 'Completed')
+        { Stop-TweakStateProbe -Probe $null } | Should -Not -Throw
+    }
+}
+
+Describe 'Test-TweakStateProbeComplete' {
+    It 'reports a probe complete only once every query has finished' {
+        $done = [powershell]::Create().AddScript('1')
+        $running = [powershell]::Create().AddScript('Start-Sleep -Seconds 30')
+        try {
+            $doneHandle = $done.BeginInvoke()
+            $null = $doneHandle.AsyncWaitHandle.WaitOne(10000)
+            $probe = @{ OptionalFeatures = @{ PowerShell = $done; Handle = $doneHandle }; WidgetsPackagesAbsent = @{ PowerShell = $running; Handle = $running.BeginInvoke() } }
+
+            Test-TweakStateProbeComplete -Probe $probe | Should -BeFalse
+            $probe.Remove('WidgetsPackagesAbsent')
+            Test-TweakStateProbeComplete -Probe $probe | Should -BeTrue
+            Test-TweakStateProbeComplete -Probe $null | Should -BeTrue
+        }
+        finally {
+            $running.Stop(); $running.Dispose(); $done.Dispose()
+        }
     }
 }

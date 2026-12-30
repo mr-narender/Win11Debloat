@@ -1,0 +1,47 @@
+{
+  "PrivacyAds": {
+    "Label": "Privacidad y anuncios"
+  },
+  "System": {
+    "Label": "Sistema"
+  },
+  "StartMenu": {
+    "Label": "Menú Inicio"
+  },
+  "Search": {
+    "Label": "Búsqueda"
+  },
+  "AI": {
+    "Label": "IA"
+  },
+  "WindowsUpdate": {
+    "Label": "Windows Update"
+  },
+  "Taskbar": {
+    "Label": "Barra de tareas"
+  },
+  "Browsers": {
+    "Label": "Navegadores"
+  },
+  "FileExplorer": {
+    "Label": "Explorador de archivos"
+  },
+  "KeyboardMouse": {
+    "Label": "Teclado y ratón"
+  },
+  "Appearance": {
+    "Label": "Apariencia"
+  },
+  "Gaming": {
+    "Label": "Juegos"
+  },
+  "WindowsFeatures": {
+    "Label": "Características de Windows"
+  },
+  "Multitasking": {
+    "Label": "Multitarea"
+  },
+  "Other": {
+    "Label": "Otros"
+  }
+}

@@ -1,4 +1,5 @@
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\Scripts\Features\Backup-RegistryFeatureSelection.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\FileIO\Import-JsonFile.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\FileIO\Import-LanguageFile.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Registry-PathHelpers.ps1')
@@ -8,6 +9,7 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Invoke-Changes.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Backup-RegistrySnapshotCapture.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Registry-BackupValidation.ps1')
+    . (Join-Path $PSScriptRoot 'TestSupport\Registry-BackupValidation.TestHelpers.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Restore-RegistryApplyState.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Features\Restore-RegistryBackup.ps1')
     . (Join-Path $PSScriptRoot '..\Scripts\Helpers\Get-FriendlyRegistryBackupTarget.ps1')
@@ -25,6 +27,42 @@ Describe 'Registry backup deletion permissions' {
         foreach ($feature in $script:FeatureCatalog.Features) {
             $script:Features[$feature.FeatureId] = $feature
         }
+    }
+
+    It 'keeps Defender sample submission data from backups made when telemetry disabled it (target: <Target>, undo: <Undo>)' -ForEach @(
+        @{ Target = 'CurrentUser'; Undo = $false }
+        @{ Target = 'CurrentUser'; Undo = $true }
+        @{ Target = 'DefaultUserProfile'; Undo = $false }
+    ) {
+        $applyIds = @(if (-not $Undo) { 'DisableTelemetry' })
+        $undoIds = @(if ($Undo) { 'DisableTelemetry' })
+        $snapshot = [PSCustomObject]@{
+            Path = 'HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender\Spynet'
+            Exists = $false; Values = @(); SubKeys = @()
+        }
+        $errors = New-Object 'System.Collections.Generic.List[string]'
+        $planMap = Get-RegistryBackupValidationPlanMap -SelectedFeatureIds $applyIds -SelectedUndoFeatureIds $undoIds -Target $Target -Errors $errors
+
+        $converted = @(ConvertTo-CompatibleRegistryKeySnapshots -RegistryKeys @($snapshot) -PlanMap $planMap)
+
+        $errors | Should -BeNullOrEmpty
+        $converted | Should -HaveCount 1
+        $converted[0].Values.Name | Should -Be 'SubmitSamplesConsent'
+        $converted[0].Values.Exists | Should -BeFalse
+        Test-RegistryBackupAgainstAllowList -RegistryKeys $converted -PlanMap $planMap | Should -BeNullOrEmpty
+    }
+
+    It 'only includes Defender sample submission in new backups when that feature is selected' {
+        $spynetPath = 'HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender\Spynet'
+        $telemetry = @($script:Features['DisableTelemetry'])
+        $defender = @($script:Features['DisableDefenderSampleSubmission'])
+
+        foreach ($sysprep in $false, $true) {
+            (Get-RegistryBackupCapturePlans -SelectedRegistryFeatures $telemetry -UseSysprepRegFiles:$sysprep).Path | Should -Not -Contain $spynetPath
+            (Get-RegistryBackupCapturePlans -SelectedRegistryFeatures $defender -UseSysprepRegFiles:$sysprep).Path | Should -Contain $spynetPath
+        }
+        (Get-RegistryBackupCapturePlans -UndoRegistryFeatures $telemetry).Path | Should -Not -Contain $spynetPath
+        (Get-RegistryBackupCapturePlans -UndoRegistryFeatures $defender).Path | Should -Contain $spynetPath
     }
 
     It 'skips retired Drag Tray data in an existing backup (undo: <Undo>, absent key: <Absent>)' -ForEach @(
@@ -81,7 +119,9 @@ Describe 'Registry backup deletion permissions' {
             })
         }
 
-        (ConvertTo-NormalizedRegistryBackup -Backup $backup).RegistryKeys | Should -BeNullOrEmpty
+        $normalized = ConvertTo-NormalizedRegistryBackup -Backup $backup
+        $normalized.RegistryKeys | Should -BeNullOrEmpty
+        $normalized.SkippedEntryCount | Should -Be 3
         Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like "*feature 'RetiredOne'*" }
         Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like "*feature 'RetiredTwo'*" }
         Should -Invoke Write-Warning -Times 3 -Exactly -ParameterFilter { $Message -like '*registry value*' }
@@ -166,6 +206,34 @@ Describe 'Registry backup deletion permissions' {
         $undoErrors | Should -BeNullOrEmpty
     }
 
+    It 'only restores the Brave policies that DisableBraveBloat sets from an undo backup' {
+        $path = 'HKEY_LOCAL_MACHINE\Software\Policies\BraveSoftware\Brave'
+        $backup = [PSCustomObject]@{
+            Version = '1.0'; BackupType = 'RegistryState'; Target = 'DefaultUserProfile'
+            SelectedFeatures = @(); SelectedUndoFeatures = @('DisableBraveBloat')
+            RegistryKeys = @([PSCustomObject]@{
+                Path = $path; Exists = $true
+                Values = @(
+                    [PSCustomObject]@{ Name = 'BraveVPNDisabled'; Exists = $true; Kind = 'DWord'; Data = 1 }
+                    [PSCustomObject]@{ Name = 'HomepageLocation'; Exists = $true; Kind = 'String'; Data = 'https://example.com' }
+                )
+                SubKeys = @([PSCustomObject]@{
+                    Path = "$path\ExtensionInstallForcelist"; Exists = $true; SubKeys = @()
+                    Values = @([PSCustomObject]@{ Name = '1'; Exists = $true; Kind = 'String'; Data = 'extension' })
+                })
+            })
+        }
+
+        $normalized = ConvertTo-NormalizedRegistryBackup -Backup $backup
+
+        $normalized.RegistryKeys | Should -HaveCount 1
+        $normalized.RegistryKeys[0].Values.Name | Should -Be 'BraveVPNDisabled'
+        $normalized.RegistryKeys[0].SubKeys | Should -BeNullOrEmpty
+        $normalized.SkippedEntryCount | Should -Be 2
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*HomepageLocation*' }
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*ExtensionInstallForcelist*' }
+    }
+
     It 'uses <Target> registry paths for deletion validation' -ForEach @(
         @{ Target = 'DefaultUserProfile' }
         @{ Target = 'User:Alice' }
@@ -231,6 +299,7 @@ Describe 'Registry backup deletion permissions' {
 
 Describe 'Executable registry backup values' {
     BeforeEach {
+        Mock Write-Host {}
         $script:Params = @{}
         $script:RegfilesPath = Join-Path $PSScriptRoot '..\Regfiles'
         $script:Features = @{}
@@ -244,8 +313,10 @@ Describe 'Executable registry backup values' {
         @{ Case = 'Game Bar command'; FeatureId = 'DisableGameBarIntegration'; Undo = $false; Path = 'HKEY_CLASSES_ROOT\ms-gamebar\shell\open\command'; Name = ''; Kind = 'String'; Data = 'cmd.exe /c echo doctored' }
         @{ Case = 'Game Bar services command'; FeatureId = 'DisableGameBarIntegration'; Undo = $false; Path = 'HKEY_CLASSES_ROOT\ms-gamebarservices\shell\open\command'; Name = ''; Kind = 'String'; Data = 'cmd.exe /c echo doctored' }
         @{ Case = 'undo command'; FeatureId = 'DisableGameBarIntegration'; Undo = $true; Path = 'HKEY_CLASSES_ROOT\ms-gamebar\shell\open\command'; Name = ''; Kind = 'String'; Data = 'cmd.exe /c echo doctored' }
-        @{ Case = 'RunOnce command'; FeatureId = 'RevertContextMenu'; Undo = $false; Path = 'HKEY_USERS\Default\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce'; Name = 'RestoreWin10ContextMenu'; Kind = 'String'; Data = 'cmd.exe /c echo doctored' }
+        @{ Case = 'RunOnce command'; FeatureId = 'RevertContextMenu'; Undo = $false; Path = 'HKEY_USERS\Default\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce'; Name = 'RestoreWin10ContextMenu1'; Kind = 'String'; Data = 'cmd.exe /c echo doctored' }
+        @{ Case = 'RunOnce command'; FeatureId = 'RevertContextMenu'; Undo = $false; Path = 'HKEY_USERS\Default\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce'; Name = 'RestoreWin10ContextMenu2'; Kind = 'String'; Data = 'cmd.exe /c echo doctored' }
         @{ Case = 'DLL path'; FeatureId = 'RevertContextMenu'; Undo = $false; Path = 'HKEY_USERS\Default\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\doctored.dll' }
+        @{ Case = 'DLL path'; FeatureId = 'RevertContextMenu'; Undo = $false; Path = 'HKEY_USERS\Default\Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\doctored.dll' }
         @{ Case = 'COM indirection'; FeatureId = 'RevertContextMenu'; Undo = $true; Path = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\TreatAs'; Name = ''; Kind = 'String'; Data = '{00000000-0000-0000-0000-000000000001}' }
         @{ Case = 'appended command arguments'; FeatureId = 'DisableGameBarIntegration'; Undo = $false; Path = 'HKEY_CLASSES_ROOT\ms-gamebar\shell\open\command'; Name = ''; Kind = 'String'; Data = '%SystemRoot%/System32/systray.exe /doctored' }
         @{ Case = 'changed command kind'; FeatureId = 'DisableGameBarIntegration'; Undo = $false; Path = 'HKEY_CLASSES_ROOT\ms-gamebar\shell\open\command'; Name = ''; Kind = 'ExpandString'; Data = '%SystemRoot%/System32/systray.exe' }
@@ -299,9 +370,12 @@ Describe 'Executable registry backup values' {
     }
 
     It 'accepts the actual trusted RunOnce command' {
-        $operation = @(Get-RegFileOperations -regFilePath (Join-Path $script:RegfilesPath 'Sysprep\Disable_Show_More_Options_Context_Menu.reg') | Where-Object ValueName -eq 'RestoreWin10ContextMenu')[0]
+        $operation = @(Get-RegFileOperations -regFilePath (Join-Path $script:RegfilesPath 'Sysprep\Disable_Show_More_Options_Context_Menu.reg') | Where-Object ValueName -eq 'RestoreWin10ContextMenu1')[0]
         $snapshot = [PSCustomObject]@{ Path = $operation.KeyPath; Exists = $true; Values = @([PSCustomObject]@{ Name = $operation.ValueName; Exists = $true; Kind = 'String'; Data = $operation.ValueData }); SubKeys = @() }
+        @(Test-RegistryBackupMatchesSelectedFeatures -SelectedFeatureIds @('RevertContextMenu') -SelectedUndoFeatureIds @() -Target 'DefaultUserProfile' -RegistryKeys @($snapshot)) | Should -HaveCount 0
 
+        $operation = @(Get-RegFileOperations -regFilePath (Join-Path $script:RegfilesPath 'Sysprep\Disable_Show_More_Options_Context_Menu.reg') | Where-Object ValueName -eq 'RestoreWin10ContextMenu2')[0]
+        $snapshot = [PSCustomObject]@{ Path = $operation.KeyPath; Exists = $true; Values = @([PSCustomObject]@{ Name = $operation.ValueName; Exists = $true; Kind = 'String'; Data = $operation.ValueData }); SubKeys = @() }
         @(Test-RegistryBackupMatchesSelectedFeatures -SelectedFeatureIds @('RevertContextMenu') -SelectedUndoFeatureIds @() -Target 'DefaultUserProfile' -RegistryKeys @($snapshot)) | Should -HaveCount 0
     }
 
@@ -638,6 +712,7 @@ Describe 'Executable registry restore confirmation' {
         $script:Features = @{}
         foreach ($feature in $script:FeatureCatalog.Features) { $script:Features[$feature.FeatureId] = $feature }
         Mock Write-Error {}
+        Mock Write-Host {}
         Mock Restore-RegistryKeySnapshot {}
         Mock Invoke-WithLoadedRestoreHive {
             param($Target, $ScriptBlock, $ArgumentObject)
@@ -678,7 +753,6 @@ Describe 'Executable registry restore confirmation' {
         @{ Response = $null }
         @{ Response = 'true' }
     ) {
-        Mock Write-Host {}
         $backup = New-ExecutableTestBackup
         (Restore-RegistryBackupState -Backup $backup -ConfirmUntrustedValues { $Response }).Result | Should -BeFalse
         Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like 'Registry restore canceled:*' }
@@ -687,7 +761,6 @@ Describe 'Executable registry restore confirmation' {
     }
 
     It 'shows all mismatches before writes and restores only after explicit approval' {
-        Mock Write-Host {}
         $backup = New-ExecutableTestBackup
         $backup.RegistryKeys += (New-ExecutableTestBackup -Path 'HKEY_CLASSES_ROOT\ms-gamebarservices\shell\open\command' -Data 'custom.exe').RegistryKeys
         $script:confirmationCount = 0
@@ -719,7 +792,7 @@ Describe 'Executable registry restore confirmation' {
         Should -Invoke Invoke-WithLoadedRestoreHive -Times 0 -Exactly
     }
 
-    It 'skips <Case> with a warning and never restores it or asks for confirmation' -ForEach @(
+    It 'skips <Case> with a warning and reports that nothing is left to restore' -ForEach @(
         @{ Case = 'an unauthorized path' }
         @{ Case = 'an unauthorized value name' }
     ) {
@@ -732,13 +805,38 @@ Describe 'Executable registry restore confirmation' {
             $backup.RegistryKeys[0].Values[0].Name = 'Unrelated'
         }
 
-        $result = Restore-RegistryBackupState -Backup $backup -ConfirmUntrustedValues { throw 'Confirmation must not be reached' }
+        { Restore-RegistryBackupState -Backup $backup -ConfirmUntrustedValues { throw 'Confirmation must not be reached' } } |
+            Should -Throw (Get-Translation -Key 'RestoreNoRestorableChangesError')
 
-        $result.Result | Should -BeTrue
         Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like 'Skipping unknown backup registry value *Unrelated*' }
         Should -Invoke Write-Error -Times 0 -Exactly
         Should -Invoke Restore-RegistryKeySnapshot -Times 0 -Exactly
-        Should -Invoke Invoke-WithLoadedRestoreHive -Times 1 -Exactly -ParameterFilter { @($ArgumentObject.RegistryKeys).Count -eq 0 }
+        Should -Invoke Invoke-WithLoadedRestoreHive -Times 0 -Exactly
+    }
+
+    It 'still restores the known entries when only some are skipped' {
+        Mock Write-Warning {}
+        $backup = New-ExecutableTestBackup
+        $backup.RegistryKeys += (New-ExecutableTestBackup -Path 'HKEY_LOCAL_MACHINE\Software\Unrelated').RegistryKeys
+
+        (Restore-RegistryBackupState -Backup $backup -ConfirmUntrustedValues { $true }).Result | Should -BeTrue
+
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like 'Skipping unknown backup registry value *Unrelated*' }
+        Should -Invoke Restore-RegistryKeySnapshot -Times 1 -Exactly
+    }
+
+    It 'reports a Start recommendations backup from version 2026.06.10 as not restorable (WhatIf: <WhatIf>)' -ForEach @(
+        @{ WhatIf = $false }
+        @{ WhatIf = $true }
+    ) {
+        Mock Write-Warning {}
+        if ($WhatIf) { $script:Params = @{ WhatIf = $true } }
+        $backup = New-ExecutableTestBackup -FeatureId 'DisableStartRecommended' -Path 'HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer' -Name 'HideRecommendedSection' -Data 1 -Kind 'DWord'
+
+        { Restore-RegistryBackupState -Backup $backup } | Should -Throw (Get-Translation -Key 'RestoreNoRestorableChangesError')
+
+        Should -Invoke Restore-RegistryKeySnapshot -Times 0 -Exactly
+        Should -Invoke Invoke-WithLoadedRestoreHive -Times 0 -Exactly
     }
 
     It 'does not permit overriding <Case>' -ForEach @(

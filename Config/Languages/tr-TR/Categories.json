@@ -1,0 +1,47 @@
+{
+  "PrivacyAds": {
+    "Label": "Gizlilik ve reklamlar"
+  },
+  "System": {
+    "Label": "Sistem"
+  },
+  "StartMenu": {
+    "Label": "Başlat menüsü"
+  },
+  "Search": {
+    "Label": "Arama"
+  },
+  "AI": {
+    "Label": "Yapay zeka"
+  },
+  "WindowsUpdate": {
+    "Label": "Windows Update"
+  },
+  "Taskbar": {
+    "Label": "Görev çubuğu"
+  },
+  "Browsers": {
+    "Label": "Tarayıcılar"
+  },
+  "FileExplorer": {
+    "Label": "Dosya Gezgini"
+  },
+  "KeyboardMouse": {
+    "Label": "Klavye ve fare"
+  },
+  "Appearance": {
+    "Label": "Görünüm"
+  },
+  "Gaming": {
+    "Label": "Oyun"
+  },
+  "WindowsFeatures": {
+    "Label": "Windows özellikleri"
+  },
+  "Multitasking": {
+    "Label": "Çoklu görev"
+  },
+  "Other": {
+    "Label": "Diğer"
+  }
+}
